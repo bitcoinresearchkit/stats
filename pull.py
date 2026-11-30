@@ -5,15 +5,16 @@ Run every hour by a LaunchAgent. Only counts reach the disk, per day or per hour
 person: each request path is mapped in memory to its route (see Routes), and no IP, raw user agent, referrer, ASN,
 query string or account id is ever stored.
 
-Only the public hosts count: the ones Bitview's home page names (bitview.space, mcp.bitview.space), not the
-development hosts that share the zone. Only the sampled per-request data (SAMPLED, ~31 days) and the firewall events
+Only the public hosts count: the ones Bitview's home page names and every host their tunnels serve (bitview.space,
+mcp.bitview.space, stats.bitview.space), not the development hosts that share the zone. Only the sampled per-request data (SAMPLED, ~31 days) and the firewall events
 can be filtered by host, so they give every number they can, and a day records the hosts it counts as "hosts". The
 daily rollups count the whole zone: they give a day's unique IPs and IP classes (ZONE_ONLY), which nothing else has, and
 every field of the days older than the sampled window.
 
 Per UTC day D, "final" meaning D ended over an hour ago:
   D final, inside the sampled window, its "hosts" not the public ones -> pulled whole for the public hosts: totals,
-                                                    hours, DIMENSIONS, origin times and routes (paged)
+                                                    hours, DIMENSIONS, origin times and routes (paged); newest first,
+                                                    WHOLE_DAYS a run, the rest in later runs
   D final, inside the sampled window, "hosts" the public ones         -> skipped: a final day doesn't change
   D not final                                 -> its complete hours pulled for the public hosts, rewritten each run
   D inside the daily window (~1 year)         -> ZONE_ONLY rewritten each run; a day without "hosts" also gets its totals
@@ -69,8 +70,8 @@ POLICY = (
     ("Time", "grouped", "Reduced to the hour for totals, status codes, firewall events and origin times; everything else "
      "is per day.",
      {"datetime", "datetimeHour"}),
-    ("Host", "grouped", "Only the hosts Bitview's home page names are counted, where Cloudflare can tell them apart; "
-     "development hosts are left out.", {"clientRequestHTTPHost", "requestHost"}),
+    ("Host", "grouped", "Only Bitview's public hosts are counted, where Cloudflare can tell hosts apart: the ones its "
+     "home page names and the others their servers answer for. Development hosts are left out.", {"clientRequestHTTPHost", "requestHost"}),
     ("Path", "grouped", "Reduced to its route: the API template from openapi.json, or a first folder the sitemap or home "
      "page names, else (other). A path holds the address, transaction or search someone looked up.",
      {"clientRequestPath", "requestPath"}),
@@ -127,6 +128,9 @@ DIMENSIONS = {
     "colos": ("coloCode", ""),
 }
 TOTALS = ("requests", "cachedRequests", "bytes", "cachedBytes", "pageViews")
+# Days pulled whole in one run: a busy day's routes take ~10 min of paging, so a new set of public hosts re-pulls the
+# month over several hourly runs instead of one that overruns the next by hours (11-30: 31 days took 2.5 h).
+WHOLE_DAYS = 3
 
 
 def fetch(url, body=None, token=None):
@@ -222,7 +226,7 @@ class Routes:
     site once answered 200 to any path). API paths take their template from openapi.json, the most literal one winning
     (/api/blocks/tip/height over /api/blocks/{height}). Any other path keeps only its first segment, when that is a
     section in sitemap.xml, an API root or a folder or file the home page refers to. Everything else is one bucket. The
-    host is always one of `named`, the only ones queried.
+    host is always a public one, the only ones queried.
     """
 
     OTHER = "(other)"
@@ -245,7 +249,7 @@ class Routes:
             sys.exit(f"{SITE}/ names none of the zone's hosts")
 
     def __call__(self, host, path):
-        """(category, route) for one request to one of `named`."""
+        """(category, route) for one request to a public host."""
         segs = path.strip("/").split("/")
         template = self.api_template(segs)
         if host.split(".")[0] == "mcp":
@@ -559,20 +563,23 @@ def main():
 
     write_inventory(inventory(datasets))
     route = Routes(zone)
-    public = f"clientRequestHTTPHost_in:{json.dumps(route.named)}"
+    tunnels_now = tunnels(zone, route.named)
+    hosts = sorted(set(route.named).union(*(t["hosts"] for t in tunnels_now if t["public"])))
+    public = f"clientRequestHTTPHost_in:{json.dumps(hosts)}"
 
-    # Days inside the sampled window, oldest first: a final day pulled whole once for the public hosts, the days after it
-    # only their complete hours, each run. A day is saved as soon as it's pulled.
-    day = window("zone", SAMPLED)
-    while day <= now.date():
+    # Days inside the sampled window, newest first: the days not final yet only their complete hours, each run; then
+    # final days not pulled for these hosts, whole, WHOLE_DAYS of them. A day is saved as soon as it's pulled.
+    day, oldest, whole = now.date(), window("zone", SAMPLED), 0
+    while day >= oldest and whole < WHOLE_DAYS:
         where = f'date:"{day}", {public}'
         if day > last:
             merge(by_day({k: h for k, h in public_hours(zone, where).items() if k < hour_key(stamp(end))}))
-        elif load(str(day)[:7]).get(str(day), {}).get("hosts") != route.named:
+        elif load(str(day)[:7]).get(str(day), {}).get("hosts") != hosts:
             hours = public_hours(zone, where)
-            merge({str(day): public_day(zone, route, where, hours) | {"hours": {h: v for (_, h), v in hours.items()}, "hosts": route.named}})
+            merge({str(day): public_day(zone, route, where, hours) | {"hours": {h: v for (_, h), v in hours.items()}, "hosts": hosts}})
             print(f"{day}: public hosts", flush=True)
-        day += timedelta(days=1)
+            whole += 1
+        day -= timedelta(days=1)
 
     # The daily rollups: ZONE_ONLY for every day, and everything for the days that don't count the public hosts alone.
     rollups = totals(zone, window("zone", DAILY), last)
@@ -588,8 +595,6 @@ def main():
     while day <= last:
         merge({str(day): rules.get(str(day), empty)})
         day += timedelta(days=1)
-
-    tunnels_now = tunnels(zone, route.named)
 
     months = sorted(p.stem for p in DATA.glob("????-??.json"))
     (DATA / "index.json").write_text(json.dumps({"months": months}) + "\n")

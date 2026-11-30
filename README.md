@@ -63,11 +63,11 @@ server logs only its start. Bitview's
 ## What these numbers are
 
 **Source.** Cloudflare's own counts of the requests it answered for Bitview's public hosts, the ones its home page
-names (bitview.space and mcp.bitview.space), pulled every hour from its GraphQL Analytics API. The development hosts
-that share the zone (next and the test servers) are left out of every count Cloudflare can split by host: all of them
-but unique IPs and IP reputation classes, which it counts only for the whole zone. A day records the hosts it counts
-as `hosts`; a day without it counts the whole zone. Nothing was added to Bitview's pages for them. Days and hours are
-UTC.
+names and the others their servers answer for (bitview.space, mcp.bitview.space and stats.bitview.space), pulled every
+hour from its GraphQL Analytics API. The development hosts that share the zone (next and the test servers) are left
+out of every count Cloudflare can split by host: all of them but unique IPs and IP reputation classes, which it counts
+only for the whole zone. A day records the hosts it counts as `hosts`; a day without it counts the whole zone. Nothing
+was added to Bitview's pages for them. Days and hours are UTC.
 
 **Referring sites:** counts by host were published until 2026-11-17 and are now deleted, history included. They came
 from Cloudflare Web Analytics, a script Cloudflare added to Bitview's pages for visitors outside the EU, which was
