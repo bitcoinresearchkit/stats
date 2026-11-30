@@ -7,7 +7,7 @@
  *   sampleInterval?: number, firewall?: number, origin?: { p50?: number, p95?: number, sampleInterval: number },
  *   [field: string]: any
  * }} Rec  One stored day or hour; a day's breakdowns are { counts, sampleInterval }, an hour's status is plain counts
- * @typedef {Rec & { date: string, hours?: Record<string, Rec> }} Day
+ * @typedef {Rec & { date: string, hours?: Record<string, Rec>, hosts?: string[] }} Day  hosts: the only hosts it counts; none, the whole zone
  * @typedef {{ note: string, approx: boolean }} Coverage
  * @typedef {'sum' | 'avg' | 'ratio'} Total
  * @typedef {{ id: string, label: string, about: string, num: (d: Rec) => number | undefined, den?: (d: Rec) => number | undefined, total: Total, fmt: (n: number) => string, daily?: boolean }} Metric
@@ -116,7 +116,7 @@ const BREAKDOWNS = {
   os: { title: 'Systems' },
   devices: { title: 'Devices', label: words },
   bots: { title: 'Verified bots', label: (k) => k || 'Not a verified bot', lead: botsLead },
-  ipClasses: { title: 'Reputation', label: words, about: "Cloudflare's class for the client's network." },
+  ipClasses: { title: 'Reputation', label: words, about: "Cloudflare's class for the client's network, counted only for the whole zone, development hosts included." },
   contentTypes: { title: 'Content' },
   cache: { title: 'Cache', label: words },
   http: { title: 'HTTP' },
@@ -134,9 +134,9 @@ const CARDS = [
 /** @type {Metric[]} */
 const METRICS = [
   { id: 'requests', label: 'Requests', num: (d) => d.requests, total: 'sum', fmt: count,
-    about: 'Every request Cloudflare answered for bitview.space and its subdomains: browsers, bots, API and MCP clients alike.' },
+    about: "Every request Cloudflare answered for Bitview's public hosts: browsers, bots, API and MCP clients alike." },
   { id: 'ips', label: 'Unique IPs a day', num: (d) => d.uniques, total: 'avg', fmt: count, daily: true,
-    about: "Cloudflare's approximate count of distinct client IP addresses in a day. One person can use several and many can share one, and IPs can't be added up across days, so a range shows the daily average." },
+    about: "Cloudflare's approximate count of distinct client IP addresses in a day. One person can use several and many can share one, and IPs can't be added up across days, so a range shows the daily average. Cloudflare counts them only for the whole zone, so they include the development hosts." },
   { id: 'views', label: 'Page views', num: (d) => d.pageViews, total: 'sum', fmt: count,
     about: "Cloudflare's own count of responses it judges to be pages (HTML), by its heuristic; API and file requests aren't in it." },
   { id: 'bandwidth', label: 'Bandwidth', num: (d) => d.bytes, total: 'sum', fmt: bytes,
@@ -304,7 +304,11 @@ function frame(dayKey, hourKey = dayKey) {
   const byHour = hourly && !!hourKey;
   const b = byHour ? hourBuckets(now.through, length * 24) : dayBuckets(start, last);
   const prev = byHour ? hourBuckets(back(length * 24), length * 24) : length && addDays(start, -length) >= first ? dayBuckets(addDays(start, -length), addDays(start, -1)) : null;
-  const note = range === RANGES[at] ? '' : `Kept from ${longDayFormat.format(toDate(first))}, so this shows ${label === 'All' ? 'all of it' : label}.`;
+  const shorter = range === RANGES[at] ? '' : `Kept from ${longDayFormat.format(toDate(first))}, so this shows ${label === 'All' ? 'all of it' : label}.`;
+  // Days from before the pull counted only the public hosts hold the whole zone's counts, development hosts included.
+  const publicFrom = firstDay.get('hosts');
+  const whole = publicFrom && (start > first ? start : first) < publicFrom ? `Before ${longDayFormat.format(toDate(publicFrom))}, the whole zone is counted, development hosts included.` : '';
+  const note = [shorter, whole].filter(Boolean).join(' ');
   return { range, b, prev, start, last, listDays: final.filter((d) => d.date >= start), note };
 }
 
@@ -703,7 +707,8 @@ function status() {
   $('status').dataset.off = String(off.length > 0);
   // Every check reads the last pull, so while that is old none of them can say all is fine.
   $('status').dataset.stale = String(age > 3);
-  $('verdict-sub').textContent = `The last 24 hours, to ${clockFormat.format(new Date(now.through))} UTC, against the 7\u00a0days before. Open a check for how it's judged.`;
+  const counted = /** @type {Day} */ (final.at(-1)).hosts;
+  $('verdict-sub').textContent = `The last 24 hours, to ${clockFormat.format(new Date(now.through))} UTC, against the 7\u00a0days before${counted ? `, for ${listFormat.format(counted)} only` : ''}. Open a check for how it's judged.`;
   $('checks').replaceChildren(
     ...[...off, ...items.filter((i) => !i.off)].map((i) => {
       const li = html('li');
@@ -1045,7 +1050,7 @@ async function load() {
   final = days.filter((d) => d.requests != null);
   for (const d of final) for (const key of Object.keys(d)) if (!firstDay.has(key)) firstDay.set(key, d.date);
   for (const [k, h] of [...hours].sort((a, z) => (a[0] < z[0] ? -1 : 1))) for (const key of Object.keys(h)) if (!firstHour.has(key)) firstHour.set(key, k);
-  for (const [id, from] of [['from-totals', firstDay.get('requests')], ['from-sampled', firstDay.get('routes')], ['from-hours', firstHour.get('requests')?.slice(0, 10)]])
+  for (const [id, from] of [['from-totals', firstDay.get('requests')], ['from-sampled', firstDay.get('routes')], ['from-hours', firstHour.get('requests')?.slice(0, 10)], ['from-public', firstDay.get('hosts')]])
     $(id).textContent = from ? longDayFormat.format(toDate(from)) : 'not yet';
   // Charts lay out their labels by measuring them in the page's font: wait for Inter, but only a moment, so a blocked
   // font costs a few pixels of label spacing, never the page.

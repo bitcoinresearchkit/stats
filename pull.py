@@ -5,20 +5,23 @@ Run every hour by a LaunchAgent. Only counts reach the disk, per day or per hour
 person: each request path is mapped in memory to its route (see Routes), and no IP, raw user agent, referrer, ASN,
 query string or account id is ever stored.
 
-Per UTC hour H, complete once it has ended, stored under its day as "hours":
-  H inside the exact hourly window (~3 days)   -> totals, status codes and origin time rewritten each run (late data)
-  H older, inside the sampled window (~31 days) -> the same from sampled data, pulled once when missing
-  H inside the firewall window (~30 days)       -> firewall event count rewritten each run, 0 when none
-  H older than that                             -> kept as stored
-Each run also writes data/now.json: when it ran, the last complete hour, and the status of the tunnels serving the zone.
+Only the public hosts count: the ones Bitview's home page names (bitview.space, mcp.bitview.space), not the
+development hosts that share the zone. Only the sampled per-request data (SAMPLED, ~31 days) and the firewall events
+can be filtered by host, so they give every number they can, and a day records the hosts it counts as "hosts". The
+daily rollups count the whole zone: they give a day's unique IPs and IP classes (ZONE_ONLY), which nothing else has, and
+every field of the days older than the sampled window.
 
 Per UTC day D, "final" meaning D ended over an hour ago:
-  D final, inside the daily window (~1 year)     -> totals and their breakdowns (MAPS) rewritten each run in one query
-  D final, inside the sampled window (~31 days)  -> routes and DIMENSIONS pulled for D when missing, routes paged
-  D final, inside the firewall window (~30 days) -> firewall events by action, feature and rule rewritten each run
-  D final, all of them stored                    -> skipped: a final day doesn't change
-  D not final                                 -> not pulled
+  D final, inside the sampled window, its "hosts" not the public ones -> pulled whole for the public hosts: totals,
+                                                    hours, DIMENSIONS, origin times and routes (paged)
+  D final, inside the sampled window, "hosts" the public ones         -> skipped: a final day doesn't change
+  D not final                                 -> its complete hours pulled for the public hosts, rewritten each run
+  D inside the daily window (~1 year)         -> ZONE_ONLY rewritten each run; a day without "hosts" also gets its totals
+                                                 and their breakdowns (MAPS) from there, for the whole zone
+  D inside the firewall window (~30 days)     -> firewall events per hour, and by action, feature and rule, rewritten
+                                                 each run for the public hosts, 0 when none
   D older than Cloudflare keeps               -> kept as stored, never touched
+Each run also writes data/now.json: when it ran, the last complete hour, and the status of the tunnels serving the zone.
   run stops midway (error, Mac asleep)        -> each day is saved as soon as it's pulled; the next run commits it
   push fails (offline)                        -> the commit stays local and goes out with the next run's push
   Cloudflare or network error                 -> exit non-zero with the message (launchd's log)
@@ -36,10 +39,9 @@ SITE = f"https://{ZONE}"
 CF = "https://api.cloudflare.com/client/v4"
 CF_LOGIN = Path.home() / "Library/Preferences/cloudflare/config/default.json"
 PAGE = 10000  # the most rows Cloudflare returns per query
-DAILY, HOURLY, SAMPLED = "httpRequests1dGroups", "httpRequests1hGroups", "httpRequestsAdaptiveGroups"
-OVERVIEW, FIREWALL = "httpRequestsOverviewAdaptiveGroups", "firewallEventsAdaptive"
+DAILY, SAMPLED, FIREWALL = "httpRequests1dGroups", "httpRequestsAdaptiveGroups", "firewallEventsAdaptive"
 # The only datasets this script queries; besides them it reads the zone's DNS names and its tunnels' status and hosts.
-READ = {("zone", DAILY), ("zone", HOURLY), ("zone", SAMPLED), ("zone", OVERVIEW), ("zone", FIREWALL)}
+READ = {("zone", DAILY), ("zone", SAMPLED), ("zone", FIREWALL)}
 
 # What this repository does with each field Cloudflare offers: (what, mark, how or why, field names). Every field of the
 # datasets that record visitors lands in one row by name (see field_name); the last row takes the rest. Rows no such
@@ -67,7 +69,8 @@ POLICY = (
     ("Time", "grouped", "Reduced to the hour for totals, status codes, firewall events and origin times; everything else "
      "is per day.",
      {"datetime", "datetimeHour"}),
-    ("Host", "grouped", "Kept when it is a name in bitview.space's DNS, else (other).", {"clientRequestHTTPHost", "requestHost"}),
+    ("Host", "grouped", "Only the hosts Bitview's home page names are counted, where Cloudflare can tell them apart; "
+     "development hosts are left out.", {"clientRequestHTTPHost", "requestHost"}),
     ("Path", "grouped", "Reduced to its route: the API template from openapi.json, or a first folder the sitemap or home "
      "page names, else (other). A path holds the address, transaction or search someone looked up.",
      {"clientRequestPath", "requestPath"}),
@@ -92,7 +95,7 @@ POLICY = (
      "their matches, performance timings, and fields of other Cloudflare features.", set()),
 )
 
-# Breakdowns of the exact daily rollups (a year back): stored key -> (map, its dimension, its count).
+# Breakdowns of the daily rollups (a year back, the whole zone): stored key -> (map, its dimension, its count).
 MAPS = {
     "countries": ("countryMap", "clientCountryName", "requests"),
     "status": ("responseStatusMap", "edgeResponseStatus", "requests"),
@@ -102,14 +105,28 @@ MAPS = {
     "tls": ("clientSSLMap", "clientSSLProtocol", "requests"),
     "ipClasses": ("ipClassMap", "ipType", "requests"),
 }
-# Breakdowns only the sampled per-request data has (a month back): stored key -> dimension, counted in requests.
+# The fields of a day only the whole zone's daily rollups have.
+ZONE_ONLY = ("uniques", "ipClasses")
+# A page view as the daily rollups count it: an HTML answer with status 200 (11-28: 550,307 against their 549,981).
+VIEW = 'edgeResponseContentTypeName:"html", edgeResponseStatus:200'
+# Served from cache, as the rollups count it: a cache hit (11-28: 1.48M against their 1.46M; revalidated isn't).
+CACHED = "hit"
+# A public day's breakdowns, from the sampled per-request data (a month back): stored key -> (dimension, filter),
+# counted in requests, browsers in page views as the rollups count them.
 DIMENSIONS = {
-    "os": "userAgentOS",
-    "devices": "clientDeviceType",
-    "bots": "verifiedBotCategory",
-    "cache": "cacheStatus",
-    "colos": "coloCode",
+    "status": ("edgeResponseStatus", ""),
+    "countries": ("clientCountryName", ""),
+    "browsers": ("userAgentBrowser", VIEW),
+    "contentTypes": ("edgeResponseContentTypeName", ""),
+    "http": ("clientRequestHTTPProtocol", ""),
+    "tls": ("clientSSLProtocol", ""),
+    "os": ("userAgentOS", ""),
+    "devices": ("clientDeviceType", ""),
+    "bots": ("verifiedBotCategory", ""),
+    "cache": ("cacheStatus", ""),
+    "colos": ("coloCode", ""),
 }
+TOTALS = ("requests", "cachedRequests", "bytes", "cachedBytes", "pageViews")
 
 
 def fetch(url, body=None, token=None):
@@ -201,11 +218,11 @@ def breakdown(rows):
 class Routes:
     """Maps a request path to a public route template, so no looked-up value (address, txid, hash) is ever kept.
 
-    Only what Bitview and its zone publish is kept, as a request's host, path and even its status can carry whatever
-    was typed (the site once answered 200 to any path). API paths take their template from openapi.json, the most
-    literal one winning (/api/blocks/tip/height over /api/blocks/{height}). Any other path keeps only its first segment,
-    when that is a section in sitemap.xml, an API root or a folder or file the home page refers to. A host is kept when
-    the zone has a DNS record for it. Everything else is one bucket.
+    Only what Bitview publishes is kept, as a request's path and even its status can carry whatever was typed (the
+    site once answered 200 to any path). API paths take their template from openapi.json, the most literal one winning
+    (/api/blocks/tip/height over /api/blocks/{height}). Any other path keeps only its first segment, when that is a
+    section in sitemap.xml, an API root or a folder or file the home page refers to. Everything else is one bucket. The
+    host is always one of `named`, the only ones queried.
     """
 
     OTHER = "(other)"
@@ -222,15 +239,13 @@ class Routes:
         home = fetch(f"{SITE}/").decode()
         linked = set(re.findall(r"""["'`(]/([\w.-]+)[/"'`)]""", home))
         self.public = (sections | linked | self.api_roots) - {""}
-        self.hosts = zone.hosts
         # The zone's hosts Bitview publishes: the ones its home page names (bitview.space, mcp.bitview.space).
-        self.named = {h for h in zone.hosts if re.search(rf"//{re.escape(h)}\b", home)}
+        self.named = sorted(h for h in zone.hosts if re.search(rf"//{re.escape(h)}\b", home))
+        if not self.named:
+            sys.exit(f"{SITE}/ names none of the zone's hosts")
 
     def __call__(self, host, path):
-        """(category, route) for one request."""
-        host = host.lower().split(":")[0]
-        if host not in self.hosts:
-            host = self.OTHER
+        """(category, route) for one request to one of `named`."""
         segs = path.strip("/").split("/")
         template = self.api_template(segs)
         if host.split(".")[0] == "mcp":
@@ -281,17 +296,16 @@ def totals(zone, start, end):
     return out
 
 
-def dimensions(zone, day, keys):
-    """{key: breakdown of requests} for one day, one aliased query per DIMENSIONS key, all in one request."""
+def dimensions(zone, where):
+    """{key: breakdown} of the requests matching `where`, one aliased query per DIMENSIONS key, all in one request."""
     r = zone.query(" ".join(
-        '%s: %s(limit:%d, filter:{date:"%s"}){count avg{sampleInterval} dimensions{%s}}'
-        % (k, SAMPLED, PAGE, day, DIMENSIONS[k])
-        for k in keys
+        '%s: %s(limit:%d, filter:{%s}){count avg{sampleInterval} dimensions{%s}}' % (k, SAMPLED, PAGE, ", ".join(filter(None, (where, f))), dim)
+        for k, (dim, f) in DIMENSIONS.items()
     ))
-    for k in keys:
+    for k, (dim, _) in DIMENSIONS.items():
         if len(r[k]) == PAGE:
-            sys.exit(f"Cloudflare: {DIMENSIONS[k]} fills a whole page on {day}")
-    return {k: breakdown((x["dimensions"][DIMENSIONS[k]], x["count"], x["avg"]["sampleInterval"]) for x in r[k]) for k in keys}
+            sys.exit(f"Cloudflare: {dim} fills a whole page ({where})")
+    return {k: breakdown((x["dimensions"][dim], x["count"], x["avg"]["sampleInterval"]) for x in r[k]) for k, (dim, _) in DIMENSIONS.items()}
 
 
 def paged(zone, dataset, where, fields, key, value, after=None):
@@ -310,10 +324,10 @@ def paged(zone, dataset, where, fields, key, value, after=None):
         yield from rows
 
 
-def routes(zone, route, day):
-    """{"counts": {category: {route: [requests, bytes]}}, "sampleInterval": N} for one day, every (path, host)."""
+def routes(zone, route, where):
+    """{"counts": {category: {route: [requests, bytes]}}, "sampleInterval": N} for the requests matching `where`."""
     out, kept = {}, 0
-    rows = paged(zone, SAMPLED, f'date:"{day}"', "count avg{sampleInterval} sum{edgeResponseBytes} "
+    rows = paged(zone, SAMPLED, where, "count avg{sampleInterval} sum{edgeResponseBytes} "
                  "dimensions{clientRequestPath clientRequestHTTPHost}", "clientRequestPath", lambda r: r["dimensions"]["clientRequestPath"])
     for r in rows:
         d = r["dimensions"]
@@ -335,41 +349,44 @@ def stamp(t):
     return t.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def hours_exact(zone, start, end):
-    """{(day, hour): totals and status codes} for each hour in [start, end), from the exact hourly rollups."""
-    rows = zone.query(
-        'h: %s(limit:%d, filter:{datetime_geq:"%s", datetime_lt:"%s"}){dimensions{datetime} '
-        "sum{requests cachedRequests bytes cachedBytes pageViews responseStatusMap{edgeResponseStatus requests}}}"
-        % (HOURLY, PAGE, stamp(start), stamp(end))
-    )["h"]
-    out = {}
-    for r in rows:
-        s = r["sum"]
-        out[hour_key(r["dimensions"]["datetime"])] = {
-            **{k: s[k] for k in ("requests", "cachedRequests", "bytes", "cachedBytes", "pageViews")},
-            "status": {str(c["edgeResponseStatus"]): c["requests"] for c in s["responseStatusMap"] if c["requests"]},
-            "sampleInterval": 1,
-        }
-    return out
-
-
-def hours_sampled(zone, start, end):
-    """The same as hours_exact from the sampled overview, for hours the hourly rollups no longer keep."""
+def public_hours(zone, where):
+    """{(day, hour): totals, status codes and origin times} for the requests matching `where`, from the sampled data."""
+    r = zone.query(
+        "h: %s(limit:%d, filter:{%s}){count avg{sampleInterval} sum{edgeResponseBytes} dimensions{datetimeHour edgeResponseStatus cacheStatus}} "
+        "v: %s(limit:%d, filter:{%s, %s}){count dimensions{datetimeHour}}" % (SAMPLED, PAGE, where, SAMPLED, PAGE, where, VIEW)
+    )
+    if len(r["h"]) == PAGE:
+        sys.exit(f"Cloudflare: hours by status and cache fill a whole page ({where})")
     out, kept = {}, {}
-    rows = paged(zone, OVERVIEW, f'datetime_geq:"{stamp(start)}", datetime_lt:"{stamp(end)}"',
-                 "avg{sampleInterval} sum{requests cachedRequests bytes cachedBytes pageViews} dimensions{datetimeHour edgeResponseStatus}",
-                 "datetimeHour", lambda r: r["dimensions"]["datetimeHour"])
-    for r in rows:
-        key, s = hour_key(r["dimensions"]["datetimeHour"]), r["sum"]
-        h = out.setdefault(key, {"requests": 0, "cachedRequests": 0, "bytes": 0, "cachedBytes": 0, "pageViews": 0, "status": {}})
-        for k in ("requests", "cachedRequests", "bytes", "cachedBytes", "pageViews"):
-            h[k] += s[k]
-        if s["requests"]:
-            h["status"][str(r["dimensions"]["edgeResponseStatus"])] = s["requests"]
-        kept[key] = kept.get(key, 0) + s["requests"] / r["avg"]["sampleInterval"]
+    for x in r["h"]:
+        key, d, n, b = hour_key(x["dimensions"]["datetimeHour"]), x["dimensions"], x["count"], x["sum"]["edgeResponseBytes"]
+        h = out.setdefault(key, {k: 0 for k in TOTALS} | {"status": {}})
+        h["requests"] += n
+        h["bytes"] += b
+        if d["cacheStatus"] == CACHED:
+            h["cachedRequests"] += n
+            h["cachedBytes"] += b
+        status = str(d["edgeResponseStatus"])
+        h["status"][status] = h["status"].get(status, 0) + n
+        kept[key] = kept.get(key, 0) + n / x["avg"]["sampleInterval"]
+    for x in r["v"]:
+        out[hour_key(x["dimensions"]["datetimeHour"])]["pageViews"] = x["count"]
+    times = {hour_key(k): v for k, v in origin_times(zone, where, "datetimeHour").items()}
     for key, h in out.items():
         h["sampleInterval"] = sample_interval(h["requests"], kept[key])
+        h["origin"] = times.get(key, {"sampleInterval": 1})
     return out
+
+
+def public_day(zone, route, where, hours):
+    """One final day's fields for the requests matching `where`: its totals summed from its `hours`, then its
+    breakdowns, origin times and routes."""
+    fields = {k: sum(h[k] for h in hours.values()) for k in TOTALS}
+    fields["sampleInterval"] = sample_interval(fields["requests"], sum(h["requests"] / h["sampleInterval"] for h in hours.values()))
+    fields |= dimensions(zone, where)
+    fields["origin"] = next(iter(origin_times(zone, where, "date").values()), {"sampleInterval": 1})
+    fields["routes"] = routes(zone, route, where)
+    return fields
 
 
 def origin_times(zone, where, by):
@@ -385,11 +402,12 @@ def origin_times(zone, where, by):
                                   "sampleInterval": round(r["avg"]["sampleInterval"], 2)} for r in rows}
 
 
-def firewall(zone, start, end):
-    """(hours, days) for [start, end): firewall events per hour, and per day breakdowns by action, by security feature
-    (source) and by rule name, the feature's own name when the rule has none. Only these fields of each event are read."""
+def firewall(zone, start, end, public):
+    """(hours, days) for [start, end): firewall events on the `public` hosts per hour, and per day breakdowns by action,
+    by security feature (source) and by rule name, the feature's own name when the rule has none. Only these fields of
+    each event are read."""
     hours, days = {}, {}
-    rows = paged(zone, FIREWALL, f'datetime_lt:"{stamp(end)}"', "action source description sampleInterval datetime",
+    rows = paged(zone, FIREWALL, f'datetime_lt:"{stamp(end)}", {public}', "action source description sampleInterval datetime",
                  "datetime", lambda r: r["datetime"], stamp(start))
     for r in rows:
         day, hour = hour_key(r["datetime"])
@@ -413,7 +431,7 @@ def tunnels(zone, named):
         ingress = {r.get("hostname") for r in (config.get("config") or {}).get("ingress") or []}
         hosts = sorted(ingress & zone.hosts or dns)
         t = by_id.get(i, {"status": "deleted", "connections": []})
-        out.append({"hosts": hosts, "public": bool(named & set(hosts)), "status": t["status"],
+        out.append({"hosts": hosts, "public": bool(set(named) & set(hosts)), "status": t["status"],
                     "servers": len({c["client_id"] for c in t["connections"]})})
     return sorted(out, key=lambda t: (not t["public"], t["hosts"]))
 
@@ -523,12 +541,6 @@ def hour_keys(start, end):
     return [hour_key(stamp(start + timedelta(hours=i))) for i in range(int((end - start) / timedelta(hours=1)))]
 
 
-def stored_hours(start, end):
-    """{(day, hour): its stored fields} for the hours in [start, end)."""
-    months = {m: load(m) for m in {day[:7] for day, _ in hour_keys(start, end)}}
-    return {(day, hour): months[day[:7]].get(day, {}).get("hours", {}).get(hour, {}) for day, hour in hour_keys(start, end)}
-
-
 def ceil_hour(t):
     floor = t.replace(minute=0, second=0, microsecond=0)
     return floor if floor == t else floor + timedelta(hours=1)
@@ -546,34 +558,30 @@ def main():
     DATA.mkdir(exist_ok=True)
 
     write_inventory(inventory(datasets))
+    route = Routes(zone)
+    public = f"clientRequestHTTPHost_in:{json.dumps(route.named)}"
 
-    merge(totals(zone, window("zone", DAILY), last))
+    # Days inside the sampled window, oldest first: a final day pulled whole once for the public hosts, the days after it
+    # only their complete hours, each run. A day is saved as soon as it's pulled.
+    day = window("zone", SAMPLED)
+    while day <= now.date():
+        where = f'date:"{day}", {public}'
+        if day > last:
+            merge(by_day({k: h for k, h in public_hours(zone, where).items() if k < hour_key(stamp(end))}))
+        elif load(str(day)[:7]).get(str(day), {}).get("hosts") != route.named:
+            hours = public_hours(zone, where)
+            merge({str(day): public_day(zone, route, where, hours) | {"hours": {h: v for (_, h), v in hours.items()}, "hosts": route.named}})
+            print(f"{day}: public hosts", flush=True)
+        day += timedelta(days=1)
 
-    def hourly_origin(start, stop):
-        """Origin times for every hour in [start, stop), an empty one where no request reached Bitview's servers."""
-        times = origin_times(zone, f'datetime_geq:"{stamp(start)}", datetime_lt:"{stamp(stop)}"', "datetimeHour")
-        times = {hour_key(k): v for k, v in times.items()}
-        merge(by_day({k: times.get(k, {"sampleInterval": 1}) for k in hour_keys(start, stop)}, "origin"))
-
-    # Hours: exact ones rewritten, older sampled ones pulled when missing, a week per query. Origin times are written
-    # last for every hour, so a stored one means the hour was pulled.
-    exact, t = since(HOURLY), max(since(OVERVIEW), since(SAMPLED))  # origin times come from SAMPLED
-    stored = stored_hours(t, exact)
-    while t < exact:
-        if "origin" in stored[hour_key(stamp(t))]:
-            t += timedelta(hours=1)
-            continue
-        stop = min(exact, t + timedelta(days=7))
-        merge(by_day(hours_sampled(zone, t, stop)))
-        hourly_origin(t, stop)
-        print(f"{stamp(t)} to {stamp(stop)}: hours", flush=True)
-        t = stop
-    merge(by_day(hours_exact(zone, exact, end)))
-    hourly_origin(exact, end)
+    # The daily rollups: ZONE_ONLY for every day, and everything for the days that don't count the public hosts alone.
+    rollups = totals(zone, window("zone", DAILY), last)
+    public_days = {d for m in {d[:7] for d in rollups} for d, v in load(m).items() if "hosts" in v}
+    merge({d: {k: f[k] for k in ZONE_ONLY} if d in public_days else f for d, f in rollups.items()})
 
     # Firewall events: every hour and every final day of the window rewritten, zero when there were none.
     walls = max(since(FIREWALL), end - timedelta(days=30))  # 30 days: the longest span one query may cover
-    events, rules = firewall(zone, walls, end)
+    events, rules = firewall(zone, walls, end, public)
     merge(by_day({k: events.get(k, 0) for k in hour_keys(walls, end)}, "firewall"))
     empty = {k: {"counts": {}, "sampleInterval": 1} for k in ("firewallActions", "firewallSources", "firewallRules")}
     day = walls.date() + timedelta(days=1 if walls.hour else 0)
@@ -581,23 +589,7 @@ def main():
         merge({str(day): rules.get(str(day), empty)})
         day += timedelta(days=1)
 
-    route = Routes(zone)
     tunnels_now = tunnels(zone, route.named)
-
-    day = window("zone", SAMPLED)
-    while day <= last:
-        stored = load(str(day)[:7]).get(str(day), {})
-        missing = [k for k in ("routes", "origin", *DIMENSIONS) if "sampleInterval" not in stored.get(k, {})]
-        if missing:
-            dims = [k for k in missing if k in DIMENSIONS]
-            fields = dimensions(zone, day, dims) if dims else {}
-            if "origin" in missing:
-                fields["origin"] = origin_times(zone, f'date:"{day}"', "date").get(str(day), {"sampleInterval": 1})
-            if "routes" in missing:
-                fields["routes"] = routes(zone, route, day)
-            merge({str(day): fields})
-            print(f"{day}: {', '.join(missing)}", flush=True)
-        day += timedelta(days=1)
 
     months = sorted(p.stem for p in DATA.glob("????-??.json"))
     (DATA / "index.json").write_text(json.dumps({"months": months}) + "\n")
