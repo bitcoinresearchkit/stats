@@ -1,7 +1,10 @@
 #!/usr/bin/python3
 """Pull Bitview's traffic from Cloudflare's GraphQL Analytics API into data/, then commit and push.
 
-Run every hour by a LaunchAgent. Only counts reach the disk, per day or per hour, by dimensions that can't point to a
+Run every hour by a LaunchAgent, from the repo, as `git show HEAD:pull.py | python3 -I -`: only committed code runs, and this
+file imports nothing local so that stays true.
+
+Only counts reach the disk, per day or per hour, by dimensions that can't point to a
 person: each request path is mapped in memory to its route (see Routes), and no IP, raw user agent, referrer, ASN,
 query string or account id is ever stored.
 
@@ -16,8 +19,8 @@ serving the zone.
 
 Per UTC day D, "final" meaning D ended over an hour ago:
   D final, inside the sampled window, its "hosts" not the public ones -> pulled whole for the public hosts: totals,
-                                                    hours, DIMENSIONS, origin times and routes (paged); newest first,
-                                                    WHOLE_DAYS a run, the rest in later runs
+                                                    hours, DIMENSIONS, origin times and routes (lookups
+                                                    counted, the rest paged); newest first
   D final, inside the sampled window, "hosts" the public ones         -> skipped: a final day doesn't change
   D not final                                 -> its complete hours pulled for the public hosts, rewritten each run
   D inside the daily window (~1 year)         -> ZONE_ONLY rewritten each run; a day without "hosts" also gets its totals
@@ -34,7 +37,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from xml.etree import ElementTree
 
-REPO = Path(__file__).resolve().parent
+REPO = Path.cwd()  # the checkout: the LaunchAgent pipes HEAD's pull.py in, so uncommitted edits never run
 INVENTORY_START, INVENTORY_END = "<!-- inventory: written by pull.py -->", "<!-- end of inventory -->"
 DATA = REPO / "data"
 ZONE = "bitview.space"
@@ -42,6 +45,7 @@ SITE = f"https://{ZONE}"
 CF = "https://api.cloudflare.com/client/v4"
 CF_LOGIN = Path.home() / "Library/Preferences/cloudflare/config/default.json"
 PAGE = 10000  # the most rows Cloudflare returns per query
+ALIASES = 25  # aliased queries per request: 30 pass, 60 are refused as too many nodes
 DAILY, SAMPLED, FIREWALL = "httpRequests1dGroups", "httpRequestsAdaptiveGroups", "firewallEventsAdaptive"
 # The only datasets this script queries; besides them it reads the zone's DNS names and its tunnels' status and hosts.
 READ = {("zone", DAILY), ("zone", SAMPLED), ("zone", FIREWALL)}
@@ -130,9 +134,6 @@ DIMENSIONS = {
     "colos": ("coloCode", ""),
 }
 TOTALS = ("requests", "cachedRequests", "bytes", "cachedBytes", "pageViews")
-# Days pulled whole in one run: a busy day's routes take ~10 min of paging, so a new set of public hosts re-pulls the
-# month over several hourly runs instead of one that overruns the next by hours (11-30: 31 days took 2.5 h).
-WHOLE_DAYS = 3
 
 
 def fetch(url, body=None, token=None):
@@ -239,6 +240,7 @@ class Routes:
         for p in spec["paths"]:
             segs = p.strip("/").split("/")
             self.api.setdefault(len(segs), []).append(segs)
+        self.templates = [segs for group in self.api.values() for segs in group]
         self.api_roots = {segs[0] for group in self.api.values() for segs in group}
         locs = ElementTree.fromstring(fetch(f"{SITE}/sitemap.xml")).iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")
         sections = {loc.text.split("/")[3] for loc in locs}
@@ -330,18 +332,62 @@ def paged(zone, dataset, where, fields, key, value, after=None):
         yield from rows
 
 
+def path_filter(conditions, glue):
+    """One filter joining (operator, pattern) conditions on the request path with `glue` (AND or OR)."""
+    return glue + ":[" + ",".join("{clientRequestPath_%s:%s}" % (op, json.dumps(pattern)) for op, pattern in conditions) + "]"
+
+
+def lookups(templates):
+    """{template: conditions}: how to select, with LIKE patterns, exactly the paths Routes maps to each template of
+    `templates` that has a parameter: a path of the template's shape (no empty or trailing segment, no more segments
+    than it) that no more literal template of that shape takes. Those templates hold the lookups, so a day has millions
+    of distinct paths under them. LIKE's % crosses slashes, hence the slash count."""
+    out = {}
+    for t in templates:
+        if not any(s[0] == "{" for s in t):
+            continue
+        pattern = lambda t: "/" + "/".join("%" if s[0] == "{" else s for s in t)
+        if any(c in s for s in t for c in "%_" if s[0] != "{"):
+            sys.exit(f"{pattern(t)}: a LIKE wildcard in a literal segment")
+        key = lambda t: [s[0] != "{" for s in t]
+        shadows = [u for u in templates if u != t and len(u) == len(t) and key(u) > key(t)
+                   and all(a[0] == "{" or b[0] == "{" or a == b for a, b in zip(t, u))]
+        out[tuple(t)] = [("like", pattern(t)), ("notlike", "/%" * (len(t) + 1)), ("notlike", "%//%"), ("notlike", "%/")] \
+            + [("notlike", pattern(u)) for u in shadows]
+    return out
+
+
 def routes(zone, route, where):
-    """{"counts": {category: {route: [requests, bytes]}}, "sampleInterval": N} for the requests matching `where`."""
+    """{"counts": {category: {route: [requests, bytes]}}, "sampleInterval": N} for the requests matching `where`.
+
+    A day has ~2M distinct paths under the lookup templates (addresses, transactions), which would take ~10 min to page.
+    Cloudflare counts those templates in one query each, by host; only the other paths are paged."""
     out, kept = {}, 0
-    rows = paged(zone, SAMPLED, where, "count avg{sampleInterval} sum{edgeResponseBytes} "
-                 "dimensions{clientRequestPath clientRequestHTTPHost}", "clientRequestPath", lambda r: r["dimensions"]["clientRequestPath"])
-    for r in rows:
-        d = r["dimensions"]
-        category, key = route(d["clientRequestHTTPHost"], d["clientRequestPath"])
+
+    def add(host, path, count, size, interval):
+        nonlocal kept
+        category, key = route(host, path)
         cell = out.setdefault(category, {}).setdefault(key, [0, 0])
-        cell[0] += r["count"]
-        cell[1] += r["sum"]["edgeResponseBytes"]
-        kept += r["count"] / r["avg"]["sampleInterval"]
+        cell[0] += count
+        cell[1] += size
+        kept += count / interval
+
+    templates = lookups(route.templates)
+    items = list(templates.items())
+    for chunk in (items[i:i + ALIASES] for i in range(0, len(items), ALIASES)):  # a request may hold only so many aliased queries
+        counts = zone.query(" ".join(
+            "t%d: %s(limit:%d, filter:{%s, %s}){count avg{sampleInterval} sum{edgeResponseBytes} dimensions{clientRequestHTTPHost}}"
+            % (i, SAMPLED, PAGE, where, path_filter(conditions, "AND")) for i, (_, conditions) in enumerate(chunk)))
+        for i, (template, _) in enumerate(chunk):
+            for r in counts[f"t{i}"]:
+                add(r["dimensions"]["clientRequestHTTPHost"], "/" + "/".join("x" if s[0] == "{" else s for s in template),
+                    r["count"], r["sum"]["edgeResponseBytes"], r["avg"]["sampleInterval"])
+    others = "AND:[%s]" % ",".join("{%s}" % path_filter([(("like", "notlike")[op == "like"], p) for op, p in conditions], "OR")
+                                   for conditions in templates.values())
+    for r in paged(zone, SAMPLED, f"{where}, {others}", "count avg{sampleInterval} sum{edgeResponseBytes} "
+                   "dimensions{clientRequestPath clientRequestHTTPHost}", "clientRequestPath", lambda r: r["dimensions"]["clientRequestPath"]):
+        d = r["dimensions"]
+        add(d["clientRequestHTTPHost"], d["clientRequestPath"], r["count"], r["sum"]["edgeResponseBytes"], r["avg"]["sampleInterval"])
     requests = sum(c[0] for routes in out.values() for c in routes.values())
     return {"counts": out, "sampleInterval": sample_interval(requests, kept)}
 
@@ -570,10 +616,10 @@ def main():
     public = f"clientRequestHTTPHost_in:{json.dumps(hosts)}"
 
     # Days inside the sampled window, newest first: the days not final yet only their complete hours, each run; then
-    # final days not pulled for these hosts, whole, WHOLE_DAYS of them. A day is saved as soon as it's pulled.
+    # final days not pulled for these hosts, whole. A day is saved as soon as it's pulled.
     # The oldest whole day Cloudflare will still hold an hour from now: a run with a backlog reaches it last.
-    day, oldest, whole = now.date(), first_day(now + timedelta(hours=1), datasets["zone"][SAMPLED]["notOlderThan"]), 0
-    while day >= oldest and whole < WHOLE_DAYS:
+    day, oldest = now.date(), first_day(now + timedelta(hours=1), datasets["zone"][SAMPLED]["notOlderThan"])
+    while day >= oldest:
         where = f'date:"{day}", {public}'
         if day > last:
             merge(by_day({k: h for k, h in public_hours(zone, where).items() if k < hour_key(stamp(end))}))
@@ -581,7 +627,6 @@ def main():
             hours = public_hours(zone, where)
             merge({str(day): public_day(zone, route, where, hours) | {"hours": {h: v for (_, h), v in hours.items()}, "hosts": hosts}})
             print(f"{day}: public hosts", flush=True)
-            whole += 1
         day -= timedelta(days=1)
 
     # The daily rollups: ZONE_ONLY for every day, and everything for the days that don't count the public hosts alone.
