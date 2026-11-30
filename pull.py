@@ -11,6 +11,9 @@ can be filtered by host, so they give every number they can, and a day records t
 daily rollups count the whole zone: they give a day's unique IPs and IP classes (ZONE_ONLY), which nothing else has, and
 every field of the days older than the sampled window.
 
+Each run writes data/now.json: when it ran, the last complete hour, the public hosts, and the status of the tunnels
+serving the zone.
+
 Per UTC day D, "final" meaning D ended over an hour ago:
   D final, inside the sampled window, its "hosts" not the public ones -> pulled whole for the public hosts: totals,
                                                     hours, DIMENSIONS, origin times and routes (paged); newest first,
@@ -22,7 +25,6 @@ Per UTC day D, "final" meaning D ended over an hour ago:
   D inside the firewall window (~30 days)     -> firewall events per hour, and by action, feature and rule, rewritten
                                                  each run for the public hosts, 0 when none
   D older than Cloudflare keeps               -> kept as stored, never touched
-Each run also writes data/now.json: when it ran, the last complete hour, and the status of the tunnels serving the zone.
   run stops midway (error, Mac asleep)        -> each day is saved as soon as it's pulled; the next run commits it
   push fails (offline)                        -> the commit stays local and goes out with the next run's push
   Cloudflare or network error                 -> exit non-zero with the message (launchd's log)
@@ -569,7 +571,8 @@ def main():
 
     # Days inside the sampled window, newest first: the days not final yet only their complete hours, each run; then
     # final days not pulled for these hosts, whole, WHOLE_DAYS of them. A day is saved as soon as it's pulled.
-    day, oldest, whole = now.date(), window("zone", SAMPLED), 0
+    # The oldest whole day Cloudflare will still hold an hour from now: a run with a backlog reaches it last.
+    day, oldest, whole = now.date(), first_day(now + timedelta(hours=1), datasets["zone"][SAMPLED]["notOlderThan"]), 0
     while day >= oldest and whole < WHOLE_DAYS:
         where = f'date:"{day}", {public}'
         if day > last:
@@ -598,7 +601,7 @@ def main():
 
     months = sorted(p.stem for p in DATA.glob("????-??.json"))
     (DATA / "index.json").write_text(json.dumps({"months": months}) + "\n")
-    (DATA / "now.json").write_text(json.dumps({"pulled": stamp(now.replace(second=0)), "through": stamp(end), "tunnels": tunnels_now}) + "\n")
+    (DATA / "now.json").write_text(json.dumps({"pulled": stamp(now.replace(second=0)), "through": stamp(end), "hosts": hosts, "tunnels": tunnels_now}) + "\n")
 
     git = lambda *a: subprocess.run(["git", "-C", str(REPO), *a], check=True)
     git("add", "data", "README.md")

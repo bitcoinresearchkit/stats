@@ -63,11 +63,11 @@ server logs only its start. Bitview's
 ## What these numbers are
 
 **Source.** Cloudflare's own counts of the requests it answered for Bitview's public hosts, the ones its home page
-names and the others their servers answer for (bitview.space, mcp.bitview.space and stats.bitview.space), pulled every
-hour from its GraphQL Analytics API. The development hosts that share the zone (next and the test servers) are left
-out of every count Cloudflare can split by host: all of them but unique IPs and IP reputation classes, which it counts
-only for the whole zone. A day records the hosts it counts as `hosts`; a day without it counts the whole zone. Nothing
-was added to Bitview's pages for them. Days and hours are UTC.
+names and the others their servers answer for (today bitview.space, mcp.bitview.space and stats.bitview.space), pulled
+every hour from its GraphQL Analytics API. The development hosts that share the zone (next and the test servers) are
+left out of every count Cloudflare can split by host: all of them but unique IPs and IP reputation classes, which it
+counts only for the whole zone. A day records the hosts it counts as `hosts`; a day without it counts the whole zone.
+Nothing was added to Bitview's pages for them. Days and hours are UTC.
 
 **Referring sites:** counts by host were published until 2026-11-17 and are now deleted, history included. They came
 from Cloudflare Web Analytics, a script Cloudflare added to Bitview's pages for visitors outside the EU, which was
@@ -86,9 +86,9 @@ turned off and deleted that day.
   security feature acted on, per hour, and per day by action, by feature and by rule name.
 
 **Layout.** `data/YYYY-MM.json` holds one line per day; a day's `hours` holds its hours, keyed `00` to `23`.
-`data/now.json` says when the last pull ran, its last complete hour, and the status of each tunnel carrying requests
-to Bitview, by the hosts its ingress serves, with `public` true when Bitview's home page names one of them. Only public
-tunnels count toward the page's check; the others serve development hosts.
+`data/now.json` says when the last pull ran, its last complete hour, the public hosts it counts (`hosts`), and the
+status of each tunnel carrying requests to Bitview, by the hosts its ingress serves, with `public` true when Bitview's
+home page names one of them. Only public tunnels count toward the page's check; the others serve development hosts.
 
 **Exact or estimated.** Each breakdown is stored as `{"counts": {...}, "sampleInterval": N}`, and each day, hour
 and origin time counting the public hosts carries its own `sampleInterval`. Only Cloudflare's sampled data tells hosts

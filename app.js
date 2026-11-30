@@ -10,7 +10,7 @@
  * @typedef {Rec & { date: string, hours?: Record<string, Rec>, hosts?: string[] }} Day  hosts: the only hosts it counts; none, the whole zone
  * @typedef {{ note: string, approx: boolean }} Coverage
  * @typedef {'sum' | 'avg' | 'ratio'} Total
- * @typedef {{ id: string, label: string, about: string, num: (d: Rec) => number | undefined, den?: (d: Rec) => number | undefined, total: Total, fmt: (n: number) => string, daily?: boolean }} Metric
+ * @typedef {{ id: string, label: string, about: string, field: string, den?: string, total: Total, fmt: (n: number) => string, daily?: boolean }} Metric  field: the stored field it reads; den: the one a ratio divides by
  * @typedef {{ name: string, color: string, values: (number | null)[], muted?: boolean }} Series  muted: a thin grey line for context
  * @typedef {{ labels: string[], when: (i: number) => string, rank: (i: number) => number, series: Series[], fmt: (n: number) => string, approx?: boolean, height: number, title: string, ticks?: number }} ChartSpec
  *   approx: the values are estimates, so the tooltip marks them ≈ (the axis doesn't)
@@ -22,7 +22,7 @@
  * @typedef {{ scope: string, name: string, kept: string, read: boolean, visitors: boolean, fields: string[] }} Dataset
  * @typedef {{ policy: Policy[], datasets: Dataset[] }} Inventory  data/inventory.json, written by pull.py
  * @typedef {{ hosts: string[], public: boolean, status: string, servers: number }} Tunnel  public: serves a host Bitview's home page names
- * @typedef {{ pulled: string, through: string, tunnels: Tunnel[] }} Now  data/now.json: the last pull
+ * @typedef {{ pulled: string, through: string, tunnels: Tunnel[], hosts: string[] }} Now  data/now.json: the last pull, and the hosts it counts
  * @typedef {(typeof RANGES)[number]} Range
  * @typedef {{ range: Range, b: Buckets, prev: Buckets | null, start: string, last: string, listDays: Day[], note: string }} Frame
  *   What one chart shows: its range (the chosen one, or the widest its history covers), buckets, and the days for lists
@@ -133,17 +133,17 @@ const CARDS = [
 
 /** @type {Metric[]} */
 const METRICS = [
-  { id: 'requests', label: 'Requests', num: (d) => d.requests, total: 'sum', fmt: count,
+  { id: 'requests', label: 'Requests', field: 'requests', total: 'sum', fmt: count,
     about: "Every request Cloudflare answered for Bitview's public hosts: browsers, bots, API and MCP clients alike." },
-  { id: 'ips', label: 'Unique IPs a day', num: (d) => d.uniques, total: 'avg', fmt: count, daily: true,
+  { id: 'ips', label: 'Unique IPs a day', field: 'uniques', total: 'avg', fmt: count, daily: true,
     about: "Cloudflare's approximate count of distinct client IP addresses in a day. One person can use several and many can share one, and IPs can't be added up across days, so a range shows the daily average. Cloudflare counts them only for the whole zone, so they include the development hosts." },
-  { id: 'views', label: 'Page views', num: (d) => d.pageViews, total: 'sum', fmt: count,
+  { id: 'views', label: 'Page views', field: 'pageViews', total: 'sum', fmt: count,
     about: "Cloudflare's own count of responses it judges to be pages (HTML), by its heuristic; API and file requests aren't in it." },
-  { id: 'bandwidth', label: 'Bandwidth', num: (d) => d.bytes, total: 'sum', fmt: bytes,
+  { id: 'bandwidth', label: 'Bandwidth', field: 'bytes', total: 'sum', fmt: bytes,
     about: 'Bytes Cloudflare sent to clients.' },
-  { id: 'cache', label: 'Served from cache', num: (d) => d.cachedRequests, den: (d) => d.requests, total: 'ratio', fmt: pct,
+  { id: 'cache', label: 'Served from cache', field: 'cachedRequests', den: 'requests', total: 'ratio', fmt: pct,
     about: "The share of requests Cloudflare answered from its cache, without asking Bitview's servers." },
-  { id: 'saved', label: 'Bandwidth from cache', num: (d) => d.cachedBytes, total: 'sum', fmt: bytes,
+  { id: 'saved', label: 'Bandwidth from cache', field: 'cachedBytes', total: 'sum', fmt: bytes,
     about: "Bytes Cloudflare sent from its cache: what Bitview's servers didn't have to send." },
 ];
 
@@ -169,10 +169,11 @@ const having = (recs, f) => recs.filter((d) => f(d) != null);
 /** A metric over some records: their sum, their mean, or a ratio of sums; null when none has it. */
 /** @param {Metric} m @param {Rec[]} recs @param {Total} [total] */
 function measure(m, recs, total = m.total) {
-  const has = having(recs, m.num);
+  const num = (/** @type {Rec} */ d) => d[m.field];
+  const has = having(recs, num);
   if (!has.length) return null;
-  if (total === 'ratio') return sum(has, m.num) / sum(has, /** @type {(d: Rec) => number} */ (m.den));
-  const s = sum(has, m.num);
+  if (total === 'ratio') return sum(has, num) / sum(has, (d) => d[/** @type {string} */ (m.den)]);
+  const s = sum(has, num);
   return total === 'sum' ? s : s / has.length;
 }
 
@@ -305,11 +306,29 @@ function frame(dayKey, hourKey = dayKey) {
   const b = byHour ? hourBuckets(now.through, length * 24) : dayBuckets(start, last);
   const prev = byHour ? hourBuckets(back(length * 24), length * 24) : length && addDays(start, -length) >= first ? dayBuckets(addDays(start, -length), addDays(start, -1)) : null;
   const shorter = range === RANGES[at] ? '' : `Kept from ${longDayFormat.format(toDate(first))}, so this shows ${label === 'All' ? 'all of it' : label}.`;
-  // Days from before the pull counted only the public hosts hold the whole zone's counts, development hosts included.
-  const publicFrom = firstDay.get('hosts');
-  const whole = publicFrom && (start > first ? start : first) < publicFrom ? `Before ${longDayFormat.format(toDate(publicFrom))}, the whole zone is counted, development hosts included.` : '';
-  const note = [shorter, whole].filter(Boolean).join(' ');
+  const note = [shorter, ZONE_ONLY.includes(dayKey) ? '' : otherHosts(start > first ? start : first)].filter(Boolean).join(' ');
   return { range, b, prev, start, last, listDays: final.filter((d) => d.date >= start), note };
+}
+
+/** Fields Cloudflare counts only for the whole zone, which say so in their own text. */
+const ZONE_ONLY = ['uniques', 'ipClasses'];
+
+/** The days from `from` on that count other hosts than the last pull, run by run: "Nov 3, 2025 to Oct 30, 2026 count
+ * the whole zone, development hosts included." */
+/** @param {string} from */
+function otherHosts(from) {
+  /** @type {{ hosts?: string[], first: string, last: string }[]} */
+  const runs = [];
+  for (const d of final) {
+    if (d.date < from || String(d.hosts) === String(now.hosts)) continue;
+    const run = runs.at(-1);
+    if (run && String(run.hosts) === String(d.hosts) && addDays(run.last, 1) === d.date) run.last = d.date;
+    else runs.push({ hosts: d.hosts, first: d.date, last: d.date });
+  }
+  return runs.map((r) => {
+    const days = r.first === r.last ? `${longDayFormat.format(toDate(r.first))} counts` : `${longDayFormat.format(toDate(r.first))} to ${longDayFormat.format(toDate(r.last))} count`;
+    return `${days} ${r.hosts ? `only ${listFormat.format(r.hosts)}` : 'the whole zone, development hosts included'}.`;
+  }).join(' ');
 }
 
 /** The days a frame's lists add up, named when they differ from its chart's hours: "Nov 16" or "Nov 10 to Nov 16". */
@@ -707,8 +726,7 @@ function status() {
   $('status').dataset.off = String(off.length > 0);
   // Every check reads the last pull, so while that is old none of them can say all is fine.
   $('status').dataset.stale = String(age > 3);
-  const counted = /** @type {Day} */ (final.at(-1)).hosts;
-  $('verdict-sub').textContent = `The last 24 hours, to ${clockFormat.format(new Date(now.through))} UTC, against the 7\u00a0days before${counted ? `, for ${listFormat.format(counted)} only` : ''}. Open a check for how it's judged.`;
+  $('verdict-sub').textContent = `The last 24 hours, to ${clockFormat.format(new Date(now.through))} UTC, against the 7\u00a0days before, for ${listFormat.format(now.hosts)} only. Open a check for how it's judged.`;
   $('checks').replaceChildren(
     ...[...off, ...items.filter((i) => !i.off)].map((i) => {
       const li = html('li');
@@ -757,7 +775,7 @@ function render() {
 
 /** The headline numbers, each a tab of the main chart, which draws the period before in grey. */
 function overview() {
-  const main = frame('requests');
+  const main = frame(/** @type {Metric} */ (METRICS.find((m) => m.id === state.metric)).field, 'requests');
   const { b, prev } = main;
   const [, , length, hourly] = main.range;
   const { word, unitNote, head, over, rows } = framed(main);
@@ -807,8 +825,9 @@ function overview() {
   if (earlier) series.push({ name: `The ${period} before`, color: 'var(--spark)', values: earlier, muted: true });
   legend($('main-legend'), earlier ? series : []);
   $('metric-about').textContent = [`${title}.`, metric.about, approx && '≈ Some hours are estimates from sampled data.', main.note].filter(Boolean).join(' ');
-  drawChart($('main-chart'), over({ series, fmt: metric.fmt, height: 260, title }, metric.num));
-  table($('main-table'), [head, title, ...(earlier ? [`The ${period} before`] : [])], rows(metric.num, [(i) => cell(values[i], metric.fmt), ...(earlier ? [(/** @type {number} */ i) => cell(earlier[i], metric.fmt)] : [])]));
+  const has = (/** @type {Rec} */ d) => d[metric.field];
+  drawChart($('main-chart'), over({ series, fmt: metric.fmt, height: 260, title }, has));
+  table($('main-table'), [head, title, ...(earlier ? [`The ${period} before`] : [])], rows(has, [(i) => cell(values[i], metric.fmt), ...(earlier ? [(/** @type {number} */ i) => cell(earlier[i], metric.fmt)] : [])]));
 }
 
 /** Small multiples, each on its own scale, under a heading and its figure. */
