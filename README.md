@@ -32,7 +32,7 @@ names and the status of the tunnels that carry its requests.
 | Cloudflare location | published | Daily counts per Cloudflare data center. | up to 1 month | `coloCode`, `coloName`, `edgeColoName` |
 | Day, sample rate | published | Every count is per UTC day or hour, with Cloudflare's sample rate. | up to 1 year | `date`, `sampleInterval` |
 | Time | grouped | Reduced to the hour for totals, status codes, firewall events and origin times; everything else is per day. | up to 1 year | `datetime`, `datetimeHour` |
-| Host | grouped | Only the hosts Bitview's home page names are counted, where Cloudflare can tell them apart; development hosts are left out. | up to 6 months | `clientRequestHTTPHost`, `requestHost` |
+| Host | grouped | Only Bitview's public hosts are counted, where Cloudflare can tell hosts apart: the ones its home page names and the others their servers answer for. Development hosts are left out. | up to 6 months | `clientRequestHTTPHost`, `requestHost` |
 | Path | grouped | Reduced to its route: the API template from openapi.json, or a first folder the sitemap or home page names, else (other). A path holds the address, transaction or search someone looked up. | up to 6 months | `clientRequestPath`, `requestPath` |
 | IP address | not published | Identifies a person or a household. | up to 1 month | `clientIP`, `destinationIP`, `ip`, `originIP`, `sourceIP`, `upstreamIP` |
 | Device model, email sender, user id | not published | Point to one person or one device. | up to 1 month | `deviceModel`, `deviceVendor`, `fraudUserId`, `headerFrom` |
