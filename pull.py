@@ -402,8 +402,9 @@ def firewall(zone, start, end):
 
 def tunnels(zone, named):
     """The status of each tunnel the zone's DNS points to, by the zone's hosts its ingress serves (its DNS names when it
-    has no config at Cloudflare), and whether one is a host Bitview publishes (`named`); never its id, name, services or
-    addresses. A dev tunnel is listed, not public."""
+    has no config at Cloudflare), whether one is a host Bitview publishes (`named`), and how many servers hold it (its
+    connectors: cloudflared opens four connections each); never its id, name, services or addresses. A dev tunnel is
+    listed, not public."""
     account = f"{CF}/accounts/{zone.account}/cfd_tunnel"
     by_id = {t["id"]: t for t in zone.api(f"{account}?is_deleted=false&per_page=1000")["result"]}
     out = []
@@ -412,7 +413,8 @@ def tunnels(zone, named):
         ingress = {r.get("hostname") for r in (config.get("config") or {}).get("ingress") or []}
         hosts = sorted(ingress & zone.hosts or dns)
         t = by_id.get(i, {"status": "deleted", "connections": []})
-        out.append({"hosts": hosts, "public": bool(named & set(hosts)), "status": t["status"], "connections": len(t["connections"])})
+        out.append({"hosts": hosts, "public": bool(named & set(hosts)), "status": t["status"],
+                    "servers": len({c["client_id"] for c in t["connections"]})})
     return sorted(out, key=lambda t: (not t["public"], t["hosts"]))
 
 

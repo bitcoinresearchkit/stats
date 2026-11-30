@@ -21,7 +21,7 @@
  * @typedef {{ what: string, mark: string, how: string, fields: string[], kept: string }} Policy  One row of pull.py's POLICY
  * @typedef {{ scope: string, name: string, kept: string, read: boolean, visitors: boolean, fields: string[] }} Dataset
  * @typedef {{ policy: Policy[], datasets: Dataset[] }} Inventory  data/inventory.json, written by pull.py
- * @typedef {{ hosts: string[], public: boolean, status: string, connections: number }} Tunnel  public: serves a host Bitview's home page names
+ * @typedef {{ hosts: string[], public: boolean, status: string, servers: number }} Tunnel  public: serves a host Bitview's home page names
  * @typedef {{ pulled: string, through: string, tunnels: Tunnel[] }} Now  data/now.json: the last pull
  * @typedef {(typeof RANGES)[number]} Range
  * @typedef {{ range: Range, b: Buckets, prev: Buckets | null, start: string, last: string, listDays: Day[], note: string }} Frame
@@ -673,15 +673,17 @@ function status() {
     return { label: c.label, value: cell(v, c.fmt), usual: usual == null ? '' : `usual ${c.fmt(usual)}`, off, about, spark: week.map((h) => c.read(h)) };
   });
   const serving = now.tunnels.filter((t) => t.public);
-  const down = serving.filter((t) => t.status !== 'healthy');
+  // Prod keeps two servers at least, so either can drop or be updated while the other answers.
+  const short = serving.filter((t) => t.status !== 'healthy' || t.servers < 2);
+  const servers = (/** @type {Tunnel} */ t) => `${t.servers} server${t.servers === 1 ? '' : 's'}, ${t.status}`;
   const tunnels = html('details', 'table');
-  table(tunnels, ['Serves', 'Public', 'Status', 'Connections'], now.tunnels.map((t) => [t.hosts.join(', '), t.public ? 'yes' : 'no, development', t.status, String(t.connections)]), 'Tunnels');
+  table(tunnels, ['Serves', 'Public', 'Status', 'Servers'], now.tunnels.map((t) => [t.hosts.join(', '), t.public ? 'yes' : 'no, development', t.status, String(t.servers)]), 'Tunnels');
   items.unshift({
-    label: 'Tunnels to Bitview',
-    value: down.length ? `${down.length} of ${serving.length} down: ${down.map((t) => `${t.hosts.join(', ')} (${t.status})`).join('; ')}` : `${serving.length} of ${serving.length} healthy`,
+    label: 'Servers behind Bitview',
+    value: (short.length ? short : serving).map((t) => (serving.length > 1 ? `${t.hosts[0]}: ` : '') + servers(t)).join('; '),
     usual: '',
-    off: down.length > 0,
-    about: "Cloudflare's status, at the last pull, for each tunnel serving a host Bitview's home page names. Tunnels to development hosts are listed here but don't count.",
+    off: short.length > 0,
+    about: "Cloudflare's status, at the last pull, of the servers behind each host Bitview's home page names. Off below two, or when Cloudflare marks one unhealthy. Cloudflare sends each request to one of them and the others take over if it drops; it doesn't split the traffic. Servers of development hosts are listed here but don't count.",
     extra: tunnels,
   });
   const age = (Date.now() - new Date(now.pulled).getTime()) / HOUR;
