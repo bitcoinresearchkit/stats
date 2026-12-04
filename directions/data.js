@@ -88,7 +88,7 @@ export function switcher(current) {
   const nav = document.createElement('nav');
   nav.setAttribute('aria-label', 'Directions');
   nav.style.cssText = 'position:fixed;z-index:99;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:2px;padding:3px;border-radius:10px;background:rgb(20 20 24/.88);font:600 13px/1 system-ui;backdrop-filter:blur(8px)';
-  for (const [id, name] of [['d', 'D Uses'], ['e', 'E Year'], ['f', 'F Squares'], ['a', 'A'], ['b', 'B'], ['c', 'C'], ['current', 'Now']]) {
+  for (const [id, name] of [['g', 'G Layers'], ['h', 'H Block'], ['d', 'D'], ['e', 'E'], ['f', 'F'], ['a', 'A'], ['b', 'B'], ['c', 'C'], ['current', 'Now']]) {
     const a = document.createElement('a');
     a.href = id === 'current' ? '../../index.html' : `../${id}/`;
     a.textContent = name;

@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en" class="loading">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bitview usage</title>
+<meta name="description" content="How much Bitview is used, by whom and for what, counted from Cloudflare's records without tracking anyone.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400..800&family=Sofia+Sans+Extra+Condensed:wght@700..800&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --ground: oklch(97.4% 0.006 250);
+  --ink: oklch(22% 0.035 262);
+  --soft: oklch(22% 0.035 262 / 0.66);
+  --line: oklch(22% 0.035 262 / 0.14);
+  /* Orange marks the one thing its heading says; every other square is ink. */
+  --mark: oklch(68% 0.185 47);
+  --off: oklch(52% 0.2 27);
+  --tall: "Sofia Sans Extra Condensed", "Sofia Sans", system-ui, sans-serif;
+  /* The side of the biggest square in the pyramid; every other square is this times the square root of its share. */
+  --A: 54cqi;
+}
+* { box-sizing: border-box; }
+.loading main { visibility: hidden; }
+html, body { margin: 0; background: var(--ground); color: var(--ink); overflow-x: clip; }
+body { font: 16px/1.5 "Sofia Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+main { container-type: inline-size; max-width: 1200px; margin: 0 auto; padding: max(10px, env(safe-area-inset-top)) 16px 96px; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; color: var(--soft); }
+header a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; text-decoration: none; font-weight: 700; color: var(--ink); }
+h1, h2 { font-weight: 800; margin: 0; text-wrap: balance; letter-spacing: 0; }
+h1 { font-size: clamp(30px, 8.4vw, 56px); line-height: 1.04; }
+h2 { font-size: clamp(26px, 6.6vw, 40px); line-height: 1.06; }
+h3 { font-size: 15px; font-weight: 700; margin: 0 0 2px; }
+p { text-wrap: pretty; margin: 0; }
+.scope { font-size: 14px; color: var(--soft); margin-top: 6px; max-width: 36em; }
+.lede { margin-top: 8px; max-width: 34em; font-size: 17px; line-height: 1.4; }
+.hero .scope { margin-top: 14px; }
+.note { font-size: 14px; color: var(--soft); margin-top: 14px; max-width: 36em; }
+section { margin-top: 88px; }
+.num { font-variant-numeric: tabular-nums; }
+a { color: inherit; text-underline-offset: 3px; }
+
+/* The signature: Bitcoin's layers stacked as squares, smallest on top, each label hung to the left of its square. */
+.pyramid { list-style: none; margin: 18px 0 0; padding: 0 0 0 28cqi; display: grid; justify-items: center; row-gap: 5px; }
+.pyramid li { position: relative; }
+.pyramid .label { position: absolute; right: calc(100% + 12px); top: 50%; translate: 0 -50%; text-align: right; white-space: nowrap; font-size: 15px; line-height: 1.2; }
+.pyramid .label b { font: 800 22px/1 var(--tall); margin-left: 6px; }
+.sq { width: calc(var(--A) * var(--r)); aspect-ratio: 1; background: var(--ink); color: var(--ground); display: grid; align-content: end; padding: 0 10px 10px; }
+.sq.mark { background: var(--mark); color: var(--ink); }
+.sq b { font: 800 clamp(48px, calc(var(--A) * 0.36), 132px)/0.86 var(--tall); }
+.sq.mid b { font-size: clamp(26px, calc(var(--A) * var(--r) * 0.38), 48px); }
+.sq span { font-size: 15px; line-height: 1.3; margin-top: 6px; }
+.sq small { font-size: 14px; display: block; }
+
+/* A step: area-true squares on one baseline, smallest first, each with its numbers under it. */
+.step { display: flex; align-items: flex-end; gap: 14px 18px; margin-top: 22px; flex-wrap: wrap; }
+.step figure { margin: 0; display: grid; gap: 6px; justify-items: start; }
+.step i { display: block; width: calc(var(--S) * var(--r)); aspect-ratio: 1; background: var(--ink); }
+.step .mark i { background: var(--mark); }
+.step i.has { position: relative; }
+.step i.in { position: absolute; left: 0; bottom: 0; width: calc(100% * var(--q)); background: var(--ink); color: var(--ground); display: grid; align-content: end; padding: 10px; font-style: normal; font-size: 14px; line-height: 1.3; }
+.step i.in b { font: 800 30px/1 var(--tall); display: block; }
+.step figcaption { font-size: 14px; line-height: 1.3; color: var(--soft); max-width: 11em; }
+.step figcaption b { display: block; font: 800 24px/1 var(--tall); color: var(--ink); }
+.step.months { gap: 6px; flex-wrap: nowrap; justify-content: space-between; }
+.step.months figure { gap: 4px; justify-items: center; }
+.step.months figcaption { font-size: 12px; text-align: center; }
+.step.months figcaption b { font-size: 17px; }
+
+/* Ranked rows: an area-true square for each, the numbers in their own columns. */
+.rows { list-style: none; margin: 18px 0 0; padding: 0; display: grid; }
+.rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto 4.6em; gap: 12px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
+.rows i { display: none; }
+.rows .ai span:first-of-type::after, .rows .mark span:first-of-type::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 8px; background: var(--mark); }
+.rows b { font-weight: 700; text-align: right; }
+.rows span:last-child { color: var(--soft); text-align: right; }
+
+.overlay { position: relative; width: var(--S); aspect-ratio: 1; margin-top: 22px; }
+.overlay i { position: absolute; left: 0; bottom: 0; width: calc(var(--S) * var(--r)); aspect-ratio: 1; }
+.overlay .exact { background: var(--ink); }
+.overlay .zone { box-shadow: inset 0 0 0 2px var(--mark); }
+.overlay .page { background: var(--mark); }
+.legend { display: grid; gap: 8px; margin-top: 14px; font-size: 15px; }
+.legend div { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; }
+.legend div::before { content: ""; width: 14px; height: 14px; align-self: center; background: var(--c, none); box-shadow: var(--s, none); }
+.legend b { font-weight: 700; }
+
+.checks { display: grid; margin-top: 16px; }
+.checks div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.checks span:last-child { color: var(--soft); text-align: right; }
+.checks .off span { color: var(--off); font-weight: 700; }
+.tally { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px 40px; margin-top: 18px; }
+.tally div { border-top: 1px solid var(--line); padding-top: 8px; }
+.tally p { font-size: 14px; line-height: 1.6; }
+.tally p span { white-space: nowrap; margin-right: 12px; }
+.tally p b { font-weight: 400; color: var(--soft); }
+.held { margin-top: 18px; }
+.held div { display: grid; gap: 2px 24px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.held b { font-weight: 700; } .held span { color: var(--soft); }
+.big { font: 800 clamp(64px, 18vw, 120px)/0.9 var(--tall); margin-top: 16px; }
+.big span { font: 400 16px/1.4 "Sofia Sans", system-ui, sans-serif; display: block; color: var(--soft); max-width: 22em; margin-top: 8px; }
+figure { margin: 0; }
+.beside { margin-top: 48px; }
+.beside .step { margin-top: 12px; gap: 16px 14px; }
+.beside figcaption { max-width: 7.5em; }
+footer { margin-top: 64px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
+.cols { display: grid; gap: 64px; }
+
+@media (min-width: 900px) {
+  :root { --A: 330px; }
+  main { padding-left: 32px; padding-right: 32px; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'intro plate' 'beside plate'; grid-template-rows: auto 1fr; gap: 0 64px; align-items: start; padding-top: 28px; }
+  .hero .intro { grid-area: intro; } .hero .plate { grid-area: plate; } .hero .beside { grid-area: beside; margin-top: 36px; }
+  .hero .pyramid { margin-top: 8px; padding-left: 0; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 64px; align-items: end; }
+  .split .rows { margin-top: 0; }
+  .split.top { align-items: start; margin-top: 24px; }
+  .hero .scope { text-align: center; }
+  .cols { grid-template-columns: 1fr 1fr; }
+  .checks { grid-template-columns: 1fr 1fr; column-gap: 48px; }
+  .held div { grid-template-columns: 0.4fr 1fr; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header><a href="https://bitview.space"><img src="https://bitview.space/assets/favicon/favicon.svg" alt="" width="17" height="20">Bitview</a><span id="fresh"></span></header>
+  <div class="hero">
+    <div class="intro">
+      <h1 id="title"></h1>
+      <p class="lede" id="lede"></p>
+    </div>
+    <figure class="plate">
+      <ol class="pyramid num" id="pyramid" aria-label="Requests about each layer of Bitcoin"></ol>
+      <figcaption class="scope" id="scope"></figcaption>
+    </figure>
+    <div class="beside">
+      <h3 id="beside"></h3>
+      <div class="step num" id="besiderows" style="--S: var(--A)"></div>
+    </div>
+  </div>
+
+  <section aria-labelledby="month">
+    <h2 id="month"></h2>
+    <p class="scope" id="monthsub"></p>
+    <div class="split">
+      <div class="step num" id="kinds" style="--S: min(260px, 66cqi)"></div>
+      <ul class="rows num" id="uses"></ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="who">
+    <h2 id="who"></h2>
+    <p class="scope" id="whosub"></p>
+    <div class="cols">
+      <div class="step num" id="readers" style="--S: min(220px, 56cqi)"></div>
+      <div>
+        <h3 id="tiehead"></h3>
+        <div class="step num" id="tie" style="--S: 120px"></div>
+      </div>
+    </div>
+    <div class="split top">
+      <p class="note" id="mcp"></p>
+      <ul class="rows num" id="bots"></ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="grow">
+    <h2 id="grow"></h2>
+    <p class="scope" id="growsub"></p>
+    <div class="step months num" id="months" style="--S: min(140px, 22cqi)"></div>
+    <p class="note" id="growfoot"></p>
+  </section>
+
+  <section aria-labelledby="where">
+    <h2 id="where"></h2>
+    <p class="scope" id="wheresub"></p>
+    <ul class="rows num" id="countries"></ul>
+    <p class="note" id="totals"></p>
+  </section>
+
+  <section aria-labelledby="up">
+    <h2 id="up"></h2>
+    <p class="scope" id="upsub"></p>
+    <div class="checks num" id="checks"></div>
+  </section>
+
+  <section aria-labelledby="rest">
+    <h2 id="rest">Everything else we count</h2>
+    <p class="scope" id="restsub"></p>
+    <div class="tally num" id="all"></div>
+  </section>
+
+  <section aria-labelledby="how">
+    <h2 id="how"></h2>
+    <div class="cols">
+      <div>
+        <p class="big num" id="sieve"></p>
+        <div class="held" id="held"></div>
+      </div>
+      <div>
+        <h3 id="checkhead"></h3>
+        <p class="scope" id="checksub"></p>
+        <div class="overlay" id="overlay" style="--S: min(300px, 80cqi)" role="img"></div>
+        <div class="legend num" id="checklegend"></div>
+      </div>
+    </div>
+  </section>
+  <footer id="foot"></footer>
+</main>
+<script type="module">
+import { load, fmt, switcher, stats, uses, country } from '../data.js';
+import { count, share, day, rows, botRows, countryRows, checks, tally, method, CHECK } from '../r4.js';
+
+const d = await load(99);
+const s = stats(d);
+const $ = (id) => document.getElementById(id);
+const whole = fmt.whole;
+$('fresh').textContent = `Updated hourly, last ${fmt.clock(new Date(d.now.through))} UTC`;
+
+// ---------------------------------------------------------------- the last full day, as Bitcoin's layers
+const today = uses([s.day]);
+const n = (use) => today.find((u) => u.use === use)?.n ?? 0;
+const all = s.day.requests;
+// From the whole network down to one person's coins.
+const LAYERS = [
+  ['Follow mining', 'Follow mining'], ['Check fees and the mempool', 'Fees and the mempool'],
+  ['Read blocks', 'Read blocks'], ['Check a transaction', 'Check a transaction'], ['Look up an address', 'Look up an address'],
+];
+const top = n('Look up an address');
+const chain = LAYERS.reduce((a, [u]) => a + n(u), 0);
+$('title').textContent = `${count(all).replace('M', ' million')} requests on ${day(s.day.date)}`;
+$('lede').textContent = `From ${whole(s.day.uniques)} IP addresses, asking about Bitcoin from the whole network down to one address.`;
+$('scope').textContent = `Each square's area is its count. ${day(s.day.date)} alone; requests on the three public hosts from Cloudflare's 1-in-${s.day.sampleInterval} sample, IP addresses for the whole zone, exact.`;
+$('pyramid').innerHTML = LAYERS.map(([u, label], i) => {
+  const v = n(u), r = Math.sqrt(v / top).toFixed(4);
+  if (i === LAYERS.length - 1) return `<li><span class="label"></span><div class="sq mark" style="--r:1"><b>${count(v)}</b><span>${label}<small>${share(v / all)} of all requests</small></span></div></li>`;
+  const inside = v / top > 0.06;
+  return `<li><span class="label">${label}${inside ? '' : `<b>${count(v)}</b>`}</span><div class="sq${inside ? ' mid' : ''}" style="--r:${r}">${inside ? `<b>${count(v)}</b>` : ''}</div></li>`;
+}).join('');
+
+// ---------------------------------------------------------------- the rest of the day
+const rest = today.filter((u) => !LAYERS.some(([l]) => l === u.use));
+$('beside').textContent = `Beside the chain, ${share(1 - chain / all)} of the day`;
+$('besiderows').innerHTML = rest.map((u) => `<figure><i style="--r:${Math.sqrt(u.n / top).toFixed(4)}"></i><figcaption><b>${count(u.n)}</b>${u.use}, ${share(u.n / all)}</figcaption></figure>`).join('');
+
+// ---------------------------------------------------------------- thirty days
+const K = [['MCP', 'AI agents, over MCP'], ['Pages', 'Pages opened'], ['API', 'Asked of the API']];
+$('month').textContent = `${Math.round((s.kinds.API / s.routedAll) * 100)}% of requests ask the API, and ${Math.round((s.uses[0].n / s.routedAll) * 100)}% look up an address`;
+$('monthsub').textContent = `The 30 days ${day(s.window.from)} to ${day(s.window.to)}: ${count(s.routedAll)} requests on the three public hosts, sampled. Squares by how they arrived, then every use.`;
+const kmax = s.kinds.API;
+const addr = s.uses[0];
+// The address lookups sit inside the API's square, on its corner: both of the heading's numbers in one object.
+const inner = `<i class="in" style="--q:${Math.sqrt(addr.n / kmax).toFixed(4)}"><b>${count(addr.n)}</b>${addr.use}</i>`;
+$('kinds').innerHTML = K.map(([k, label]) => `<figure class="${k === 'API' ? 'mark' : ''}"><i class="${k === 'API' ? 'has' : ''}" style="--r:${Math.sqrt(s.kinds[k] / kmax).toFixed(4)}">${k === 'API' ? inner : ''}</i><figcaption><b>${count(s.kinds[k])}</b>${label}, ${share(s.kinds[k] / s.routedAll)}</figcaption></figure>`).join('');
+$('uses').innerHTML = rows(s.uses.map((u, i) => [u.use, u.n, i === 0 ? 'mark' : '']), s.routedAll);
+
+// ---------------------------------------------------------------- who reads it
+const [crawl, assist, search] = [s.bots.ai[0][1], s.bots.ai[1][1], s.bots.ai[2][1]];
+$('who').textContent = `AI crawlers read Bitview ${(crawl / s.bots.search).toFixed(1)} times as much as search engines`;
+$('whosub').textContent = `The 30 days to ${day(s.window.to)}: ${share(crawl / s.bots.all)} of all requests against ${share(s.bots.search / s.bots.all)}. Cloudflare verifies ${share(s.bots.verified / s.bots.all)} of requests as known bots; the rest it can't tell apart.`;
+const R = [['AI search', search], ['AI assistants', assist], ['Search engines', s.bots.search], ['AI crawlers', crawl]];
+$('readers').innerHTML = R.map(([k, v]) => `<figure class="${k === 'AI crawlers' ? 'mark' : ''}"><i style="--r:${Math.sqrt(v / crawl).toFixed(4)}"></i><figcaption><b>${count(v)}</b>${k}</figcaption></figure>`).join('');
+const dayBots = Object.fromEntries(Object.entries(s.day.bots.counts));
+const [dc, ds] = [dayBots['AI Crawler'] ?? 0, dayBots['Search Engine Crawler'] ?? 0];
+$('tiehead').textContent = `On ${day(s.day.date)} alone, about one to one`;
+$('tie').innerHTML = [['Search engines', ds], ['AI crawlers', dc]].map(([k, v]) => `<figure class="${k === 'AI crawlers' ? 'mark' : ''}"><i style="--r:${Math.sqrt(v / Math.max(dc, ds)).toFixed(4)}"></i><figcaption><b>${whole(v)}</b>${k}</figcaption></figure>`).join('');
+$('bots').innerHTML = botRows(s);
+$('mcp').textContent = `AI agents also called Bitview's MCP server ${count(s.kinds.MCP)} times in those 30 days, ${share(s.kinds.MCP / s.routedAll)} of requests: counted by protocol, not by Cloudflare's bot list.`;
+
+// ---------------------------------------------------------------- a year
+const umax = s.last.uniques;
+$('grow').textContent = `${Math.round(s.growth)} times as many IP addresses a day as a year ago`;
+$('growsub').textContent = `A typical day of each month (the median), ${whole(s.first.uniques)} in ${fmt.month(s.first.month)} to ${whole(s.last.uniques)} in ${fmt.month(s.last.month)}. The whole bitview.space zone, exact counts, never kept.`;
+const mon = new Intl.DateTimeFormat('en', { month: 'short', timeZone: 'UTC' });
+$('months').innerHTML = s.months.map((m, i) => {
+  const end = i === 0 || i === s.months.length - 1;
+  return `<figure class="${i === s.months.length - 1 ? 'mark' : ''}" title="${fmt.month(m.month)}: ${whole(m.uniques)} a day"><i style="--r:${Math.sqrt(m.uniques / umax).toFixed(4)}"></i><figcaption>${end ? `<b>${whole(m.uniques)}</b>` : ''}${mon.format(new Date(`${m.month}-15`))}${i === 0 || m.month.endsWith('-01') ? `<br>${m.month.slice(0, 4)}` : ''}</figcaption></figure>`;
+}).join('');
+$('growfoot').textContent = `One person can use several addresses and many can share one. ${whole(s.day.uniques)} on ${day(s.day.date)}; the most, ${whole(s.peak.uniques)}, on ${day(s.peak.date)}.`;
+
+// ---------------------------------------------------------------- where from, up, everything else
+const c = countryRows(s);
+const first = country(s.countries[0][0]);
+$('where').textContent = `${Math.round((s.countries[0][1] / c.all) * 100)}% from ${/^United|Netherlands/.test(first) ? 'the ' : ''}${first}`;
+$('wheresub').textContent = `Requests by the country Cloudflare places the IP address in, ${s.countries.length} in all, the same 30 days.`;
+$('countries').innerHTML = c.html;
+$('totals').textContent = `The same 30 days: ${count(s.totals.requests)} requests, ${count(s.totals.pageViews)} page views, ${fmt.bytes(s.totals.bytes)} sent, ${share(s.totals.cached)} of it from cache.`;
+const up = checks(s, d);
+$('up').textContent = up.title; $('upsub').textContent = up.sub; $('checks').innerHTML = up.html;
+$('restsub').textContent = `Every other breakdown Cloudflare gives for the three public hosts, as shares of the same 30 days. Shares from sampled data are estimates.`;
+$('all').innerHTML = tally(s);
+
+// ---------------------------------------------------------------- how we count
+const m = method(d);
+$('how').textContent = 'How we count';
+$('sieve').innerHTML = `${m.n.published} of ${whole(m.n.all)}<span>kinds of record Cloudflare offers about each request are published here, only as counts per hour or day. ${m.n.grouped} more are reduced before counting. These could single someone out, and nothing of ours reads them:</span>`;
+$('held').innerHTML = m.held;
+const side = (v) => Math.sqrt(v / CHECK.sampledZone).toFixed(4);
+$('checkhead').textContent = `${day(CHECK.date)}, checked against Cloudflare`;
+$('checksub').textContent = `The page's count against Cloudflare's own figures for the day, read through its API. Three squares on one corner, each its count.`;
+$('overlay').innerHTML = `<i class="exact" style="--r:${side(CHECK.exact)}"></i><i class="page" style="--r:${side(CHECK.page)}"></i><i class="zone" style="--r:1"></i>`;
+$('overlay').setAttribute('aria-label', `Three squares: ${whole(CHECK.sampledZone)}, ${whole(CHECK.exact)} and ${whole(CHECK.page)} requests`);
+$('checklegend').innerHTML = [
+  ['--s:inset 0 0 0 2px var(--mark)', 'Sampled, whole zone', whole(CHECK.sampledZone), `+${((CHECK.sampledZone / CHECK.exact - 1) * 100).toFixed(2)}%: the sample's error`],
+  ['--c:var(--ink)', 'Exact, whole zone', whole(CHECK.exact), ''],
+  ['--c:var(--mark)', 'This page: the three public hosts, sampled', whole(CHECK.page), `${((CHECK.page / CHECK.sampledZone - 1) * 100).toFixed(1).replace('-', '−')}%: development hosts and the servers' own names left out`],
+].map(([v, k, x, why]) => `<div style="${v}"><span>${k}${why ? `<br><small>${why}</small>` : ''}</span><b>${x}</b></div>`).join('');
+$('foot').innerHTML = m.foot;
+
+await document.fonts.ready;
+switcher('g');
+</script>
+</body>
+</html>
