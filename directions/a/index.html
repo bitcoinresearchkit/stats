@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en" class="loading">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>What Bitview can see</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --ground: oklch(97.5% 0.004 250);
+  --ink: oklch(19% 0.01 260);
+  --soft: oklch(19% 0.01 260 / 0.62);
+  --faint: oklch(19% 0.01 260 / 0.075);
+  --line: oklch(19% 0.01 260 / 0.12);
+  --held: oklch(56% 0.19 28);
+  --grain: 8px;
+}
+* { box-sizing: border-box; }
+/* What the data fills in stays hidden until it has arrived, so nothing moves while it loads. */
+.loading main { visibility: hidden; }
+html, body { margin: 0; background: var(--ground); color: var(--ink); overflow-x: clip; }
+body { font: 16px/1.5 Geist, system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+main { max-width: 1180px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 16px 96px; }
+header { display: flex; justify-content: space-between; font-size: 13px; color: var(--soft); padding-bottom: 20px; }
+header a { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; color: inherit; text-decoration: none; font-weight: 600; color: var(--ink); }
+h1 { font-size: clamp(25px, 6.6vw, 46px); line-height: 1.08; letter-spacing: -0.03em; font-weight: 650; margin: 0 0 12px; max-width: 17em; text-wrap: balance; }
+.lede { color: var(--soft); max-width: 34em; margin: 0 0 18px; text-wrap: pretty; }
+.lede b { color: var(--ink); font-weight: 600; }
+.hero { display: grid; gap: 8px; }
+.sieve { display: grid; grid-template-columns: repeat(auto-fill, var(--grain)); gap: 2px; touch-action: manipulation; }
+.sieve i { width: var(--grain); height: var(--grain); border-radius: 2px; background: var(--faint); }
+.sieve i[data-m="published"] { background: var(--ink); }
+.sieve i[data-m="grouped"] { background: oklch(19% 0.01 260 / 0.38); }
+.sieve i[data-m="withheld"] { background: none; box-shadow: inset 0 0 0 1.5px var(--held); }
+.sieve i[aria-current] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--soft); margin-top: 12px; }
+.key span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--c); box-shadow: var(--s, none); }
+.key b { color: var(--ink); font-weight: 600; }
+.pick { min-height: 3em; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
+.pick code { font: 600 14px/1.4 Geist, sans-serif; color: var(--ink); }
+section { margin-top: 64px; }
+h2 { font-size: 22px; letter-spacing: -0.02em; font-weight: 650; margin: 0 0 4px; }
+.sub { color: var(--soft); font-size: 14px; margin: 0 0 20px; text-wrap: pretty; }
+.totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; margin-bottom: 20px; }
+.totals div { display: grid; }
+.totals b { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
+.totals span { font-size: 13px; color: var(--soft); }
+svg { display: block; width: 100%; overflow: visible; }
+.lists { display: grid; gap: 32px; margin-top: 40px; }
+.lists h3 { font-size: 15px; margin: 0 0 8px; }
+.lists ol { list-style: none; margin: 0; padding: 0; }
+.lists li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 6px 0; font-size: 14px; border-top: 1px solid var(--line); background: linear-gradient(90deg, var(--faint) var(--w), transparent var(--w)) no-repeat 0 100% / 100% 3px; }
+.lists li span:last-child { color: var(--soft); }
+.held li { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 4px 20px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 14px; list-style: none; }
+.held ul { margin: 0; padding: 0; }
+.held b { font-weight: 600; }
+.held span { color: var(--soft); }
+@media (max-width: 560px) { .held li { grid-template-columns: 1fr; } }
+@media (min-width: 900px) {
+  .hero { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 56px; align-items: start; padding-top: 28px; }
+  :root { --grain: 13px; }
+  .totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .lists { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+</style>
+</head>
+<body>
+<main>
+  <header><a href="https://bitview.space">Bitview</a><span id="updated"></span></header>
+  <div class="hero">
+    <div>
+      <h1 id="title">Cloudflare offers us 703 kinds of record about each visit.</h1>
+      <p class="lede" id="lede"></p>
+    </div>
+    <div>
+      <div class="sieve" id="sieve" role="img" aria-label="Every kind of record Cloudflare offers, one square each"></div>
+      <div class="key" id="key"></div>
+      <p class="pick" id="pick" aria-live="polite">Tap a square to see which record it is.</p>
+    </div>
+  </div>
+  <section>
+    <h2>What the 35 add up to</h2>
+    <p class="sub" id="daysub"></p>
+    <div class="totals" id="totals"></div>
+    <svg id="chart" height="150" aria-label="Requests per day"></svg>
+    <div class="lists" id="lists"></div>
+  </section>
+  <section class="held">
+    <h2>What we hold back, and why</h2>
+    <p class="sub">Cloudflare keeps these for the time shown. Nothing of ours reads them.</p>
+    <ul id="held"></ul>
+  </section>
+</main>
+<script type="module">
+import { load, sum, routes, fmt, country, switcher } from '../data.js';
+
+const d = await load(4);
+const ORDER = ['published', 'grouped', 'withheld', 'unread'];
+const cells = [...d.marks].sort((a, b) => ORDER.indexOf(a[1].mark) - ORDER.indexOf(b[1].mark));
+const n = Object.fromEntries(ORDER.map((m) => [m, cells.filter((c) => c[1].mark === m).length]));
+
+document.getElementById('title').textContent = `Cloudflare offers us ${fmt.whole(cells.length)} kinds of record about each visit.`;
+document.getElementById('lede').innerHTML = `We publish <b>${n.published}</b>, only as hourly or daily counts, and reduce <b>${n.grouped}</b> more first. The other <b>${n.withheld + n.unread}</b>, your IP address and browser among them, are never read.`;
+document.getElementById('updated').textContent = `Counts through ${fmt.clock(new Date(d.now.through))} UTC`;
+
+const sieve = document.getElementById('sieve');
+const pick = document.getElementById('pick');
+sieve.append(...cells.map(([f, p], i) => {
+  const c = document.createElement('i');
+  c.dataset.m = p.mark;
+  c.dataset.i = String(i);
+  return c;
+}));
+const WORD = { published: 'Published', grouped: 'Grouped', withheld: 'Never published', unread: 'Never read' };
+const show = (/** @type {HTMLElement} */ el) => {
+  sieve.querySelector('[aria-current]')?.removeAttribute('aria-current');
+  el.setAttribute('aria-current', 'true');
+  const [f, p] = cells[Number(el.dataset.i)];
+  pick.innerHTML = `<code>${f}</code>: ${WORD[p.mark]}. ${p.mark === 'unread' ? 'Not read by anything of ours.' : `${p.what}: ${p.how}`} Cloudflare keeps it ${p.kept}.`;
+};
+sieve.addEventListener('pointerdown', (e) => e.target instanceof HTMLElement && e.target.dataset.i && show(e.target));
+sieve.addEventListener('pointerover', (e) => e.pointerType === 'mouse' && e.target instanceof HTMLElement && e.target.dataset.i && show(e.target));
+
+document.getElementById('key').innerHTML = [
+  ['published', 'var(--ink)', '', 'published'], ['grouped', 'oklch(19% 0.01 260 / 0.38)', '', 'grouped'],
+  ['withheld', 'transparent', 'inset 0 0 0 1.5px var(--held)', 'held back, with a reason'], ['unread', 'var(--faint)', '', 'never read'],
+].map(([m, c, s, w]) => `<span style="--c:${c};--s:${s}"><b>${n[m]}</b> ${w}</span>`).join('');
+
+d.full = d.full.filter((x) => x.hosts);
+const last = d.full.at(-1);
+document.getElementById('daysub').textContent = `${fmt.day(new Date(last.date))}, the last full day in UTC, and every day since ${fmt.day(new Date(d.full[0].date))}.`;
+document.getElementById('totals').innerHTML = [
+  [fmt.count(last.requests), 'requests'], [fmt.count(last.pageViews), 'page views'],
+  [fmt.count(last.uniques), 'unique IP addresses, counted not kept'], [fmt.bytes(last.bytes), 'sent'],
+].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+
+const chart = document.getElementById('chart');
+const w = chart.clientWidth, h = 150, vals = d.full.map((x) => x.requests), max = Math.max(...vals);
+const x = (i) => (i / (vals.length - 1)) * w, y = (v) => h - 18 - (v / max) * (h - 30);
+const path = vals.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+chart.innerHTML = `<path d="${path}L${w},${h - 18}L0,${h - 18}Z" fill="var(--faint)"/><path d="${path}" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="0" x2="${w}" y1="${h - 18}" y2="${h - 18}" stroke="var(--line)"/>
+<text x="0" y="${h}" font-size="12" fill="var(--soft)">${fmt.day(new Date(d.full[0].date))}</text>
+<text x="${w}" y="${h}" font-size="12" fill="var(--soft)" text-anchor="end">${fmt.day(new Date(last.date))}</text>
+<text x="0" y="${y(max) - 6}" font-size="12" fill="var(--soft)">${fmt.count(max)} a day</text>`;
+
+const month = d.full.slice(-30);
+const r = routes(month);
+const list = (title, rows, label = (k) => k) => {
+  const total = rows.reduce((s, [, v]) => s + v, 0);
+  return `<div><h3>${title}</h3><ol>${rows.slice(0, 6).map(([k, v]) => `<li style="--w:${(v / rows[0][1]) * 100}%"><span>${label(k)}</span><span>${fmt.pct(v / total)}</span></li>`).join('')}</ol></div>`;
+};
+document.getElementById('lists').innerHTML = [
+  list('What was asked for', r.kinds), list('From where', sum(month, 'countries'), country),
+  list('Browsers, by page view', sum(month, 'browsers')), list('Answers', sum(month, 'status')),
+].join('');
+
+document.getElementById('held').innerHTML = d.inv.policy.filter((p) => p.mark === 'not published')
+  .map((p) => `<li><b>${p.what}</b><span>${p.how} Kept ${p.kept}.</span></li>`).join('');
+switcher('a');
+</script>
+</body>
+</html>

@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en" class="loading">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>What Bitview can see</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap">
+<meta name="theme-color" content="#101216">
+<style>
+:root {
+  color-scheme: dark;
+  --ground: oklch(17.5% 0.012 255);
+  --ink: oklch(95% 0.01 95);
+  --soft: oklch(95% 0.01 95 / 0.62);
+  --line: oklch(95% 0.01 95 / 0.12);
+  --cell: 13px;
+}
+* { box-sizing: border-box; }
+/* What the data fills in stays hidden until it has arrived, so nothing moves while it loads. */
+.loading main { visibility: hidden; }
+html, body { margin: 0; background: var(--ground); color: var(--ink); overflow-x: clip; }
+body { font: 16px/1.5 "Instrument Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+main { max-width: 1240px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 16px 96px; }
+header { display: flex; justify-content: space-between; font-size: 13px; color: var(--soft); margin-bottom: 18px; }
+header a { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; color: var(--ink); font-weight: 600; text-decoration: none; }
+h1 { font-stretch: 78%; font-weight: 650; font-size: clamp(30px, 8.4vw, 60px); line-height: 1; letter-spacing: -0.02em; margin: 0 0 12px; text-wrap: balance; max-width: 14em; }
+.lede { color: var(--soft); font-size: 15px; margin: 0 0 18px; max-width: 36em; text-wrap: pretty; }
+.lede b { color: var(--ink); font-weight: 600; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.seg { display: flex; gap: 2px; }
+.seg button { font: inherit; font-size: 13px; color: var(--soft); background: none; border: 0; padding: 8px 10px; min-height: 44px; border-radius: 6px; cursor: pointer; }
+.seg button[aria-pressed="true"] { color: var(--ground); background: var(--ink); font-weight: 600; }
+.grid { display: grid; gap: 2px; touch-action: manipulation; }
+.grid i { aspect-ratio: 1; border-radius: 2px; background: oklch(95% 0.01 95 / var(--a, 0.04)); }
+.grid i.err { background: oklch(66% 0.2 30 / var(--a)); }
+.grid i.none { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.grid i[aria-current] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.grid b { font-size: 11px; font-weight: 500; color: var(--soft); align-self: center; white-space: nowrap; }
+.read { min-height: 3em; margin-top: 10px; font-size: 14px; color: var(--soft); }
+.read strong { color: var(--ink); font-weight: 600; }
+section { margin-top: 64px; }
+h2 { font-stretch: 80%; font-weight: 650; font-size: 28px; letter-spacing: -0.01em; line-height: 1.1; margin: 0 0 16px; }
+.two { display: grid; gap: 28px; }
+.two ul { list-style: none; margin: 0; padding: 0; }
+.two li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
+.two li b { display: block; color: var(--ink); font-weight: 600; font-size: 15px; }
+.two h3 { font-size: 15px; margin: 0 0 6px; }
+.lists { display: grid; gap: 28px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.lists h3 { font-size: 15px; margin: 0 0 6px; }
+.lists ol { list-style: none; margin: 0; padding: 0; }
+.lists li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 6px 0; border-top: 1px solid var(--line); }
+.lists li span:last-child { color: var(--soft); }
+@media (min-width: 900px) {
+  .two { grid-template-columns: 1fr 1fr; gap: 48px; }
+  .hero { display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr); gap: 48px; align-items: start; padding-top: 24px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header><a href="https://bitview.space">Bitview</a><span id="updated"></span></header>
+  <div class="hero">
+    <div>
+      <h1>Bitview's traffic, by the hour. Never finer.</h1>
+      <p class="lede" id="lede"></p>
+    </div>
+    <div>
+      <div class="bar"><div class="seg" id="seg"></div></div>
+      <div class="grid" id="grid" role="img" aria-label="One square per hour"></div>
+      <p class="read" id="read" aria-live="polite"></p>
+    </div>
+  </div>
+  <section class="two">
+    <div><h2>What an hour keeps</h2><ul id="kept"></ul></div>
+    <div><h2>What it never keeps</h2><ul id="never"></ul></div>
+  </section>
+  <section>
+    <h2>The last 30 days, counted per day</h2>
+    <div class="lists" id="lists"></div>
+  </section>
+</main>
+<script type="module">
+import { load, sum, routes, fmt, country, switcher } from '../data.js';
+
+const d = await load(3);
+const pub = [...d.marks.values()].filter((p) => p.mark === 'published').length;
+document.getElementById('lede').innerHTML = `Cloudflare could show us every request: your IP address, your browser, what you looked up. We publish none of that. Each square is one hour of Bitview, and the counts in it are all that leaves Cloudflare: <b>${pub}</b> of the <b>${d.marks.size}</b> kinds of record it offers.`;
+document.getElementById('updated').textContent = `Next hour lands at ${fmt.clock(new Date(Date.parse(d.now.through) + 36e5 + 23 * 6e4))} UTC`;
+
+const byHour = new Map(d.hours.map((h) => [h.t, h]));
+const firstDay = d.hours[0].t - (d.hours[0].t % 864e5), lastDay = Date.parse(d.now.through.slice(0, 10));
+const days = [];
+for (let t = lastDay; t >= firstDay; t -= 864e5) days.push(t);
+const METRICS = {
+  requests: { name: 'Requests', v: (h) => h.requests, say: (v) => `${fmt.count(v)} requests` },
+  errors: { name: 'Server errors', v: (h) => Object.entries(h.status ?? {}).filter(([k]) => k[0] === '5').reduce((s, [, n]) => s + n, 0), say: (v) => `${fmt.whole(v)} server errors`, err: true },
+  slow: { name: 'Slowest 5%', v: (h) => h.origin?.p95, say: (v) => `the slowest 5% took over ${v} ms` },
+};
+let metric = 'requests';
+const seg = document.getElementById('seg');
+seg.innerHTML = Object.entries(METRICS).map(([k, m]) => `<button data-k="${k}" aria-pressed="${k === metric}">${m.name}</button>`).join('');
+seg.addEventListener('click', (e) => {
+  const k = e.target instanceof HTMLElement && e.target.dataset.k;
+  if (!k) return;
+  metric = k;
+  for (const b of seg.children) b.setAttribute('aria-pressed', String(b.dataset.k === k));
+  draw();
+});
+
+const grid = document.getElementById('grid');
+const wide = matchMedia('(min-width: 900px)');
+function draw() {
+  const m = METRICS[metric];
+  const vals = d.hours.map(m.v).filter((v) => v != null);
+  // The 98th percentile sets full ink, so one spike doesn't grey out every other hour.
+  const cap = Math.max([...vals].sort((a, b) => a - b)[Math.floor(vals.length * 0.98)] ?? 1, 1);
+  const cell = (t) => {
+    const h = byHour.get(t), v = h && m.v(h);
+    if (v == null) return `<i class="none" data-t="${t}"></i>`;
+    return `<i class="${m.err && v ? 'err' : ''}" data-t="${t}" style="--a:${(0.07 + 0.93 * Math.min(1, v / cap) ** 1.4).toFixed(3)}"></i>`;
+  };
+  if (wide.matches) {
+    // Desktop: days run left to right, hours top to bottom.
+    const cols = [...days].reverse();
+    grid.style.gridTemplateColumns = `2.4em repeat(${cols.length}, minmax(0, 1fr))`;
+    grid.innerHTML = Array.from({ length: 24 }, (_, hr) =>
+      `<b>${hr % 6 ? '' : `${String(hr).padStart(2, '0')}:00`}</b>` + cols.map((day) => cell(day + hr * 36e5)).join('')).join('');
+  } else {
+    // Phone: newest day on top, hours left to right.
+    grid.style.gridTemplateColumns = `3.6em repeat(24, minmax(0, 1fr))`;
+    grid.innerHTML = `<b></b>` + Array.from({ length: 24 }, (_, hr) => `<b>${hr % 6 ? '' : String(hr).padStart(2, '0')}</b>`).join('') + days.slice(0, 21).map((day, i) =>
+      `<b>${i === 0 ? 'Today' : i % 7 ? '' : fmt.day(new Date(day))}</b>` + Array.from({ length: 24 }, (_, hr) => cell(day + hr * 36e5)).join('')).join('');
+  }
+  say(grid.querySelector(`[data-t="${Date.parse(d.now.through) - 36e5}"]`));
+}
+const read = document.getElementById('read');
+function say(el) {
+  if (!el) return;
+  grid.querySelector('[aria-current]')?.removeAttribute('aria-current');
+  el.setAttribute('aria-current', 'true');
+  const t = Number(el.dataset.t), h = byHour.get(t), m = METRICS[metric];
+  const when = `${fmt.day(new Date(t))}, ${fmt.clock(new Date(t))} UTC`;
+  read.innerHTML = h ? `<strong>${when}</strong>: ${m.say(m.v(h))}.` : `<strong>${when}</strong>: ${t >= Date.parse(d.now.through) ? 'not yet counted' : 'missing, not zero'}.`;
+}
+grid.addEventListener('pointerdown', (e) => e.target instanceof HTMLElement && e.target.dataset.t && say(e.target));
+grid.addEventListener('pointerover', (e) => e.pointerType === 'mouse' && e.target instanceof HTMLElement && e.target.dataset.t && say(e.target));
+wide.addEventListener('change', draw);
+draw();
+
+const kept = d.inv.policy.filter((p) => p.mark !== 'not published');
+document.getElementById('kept').innerHTML = kept.map((p) => `<li><b>${p.what}</b>${p.how}</li>`).join('');
+document.getElementById('never').innerHTML = d.inv.policy.filter((p) => p.mark === 'not published').map((p) => `<li><b>${p.what}</b>${p.how}</li>`).join('');
+
+const month = d.full.slice(-30), r = routes(month);
+const list = (title, rows, label = (k) => k) => {
+  const total = rows.reduce((s, [, v]) => s + v, 0);
+  return `<div><h3>${title}</h3><ol>${rows.slice(0, 6).map(([k, v]) => `<li><span>${label(k)}</span><span>${fmt.pct(v / total)}</span></li>`).join('')}</ol></div>`;
+};
+document.getElementById('lists').innerHTML = list('Requests by kind', r.kinds) + list('Countries', sum(month, 'countries'), country) + list('Browsers', sum(month, 'browsers')) + list('Devices', sum(month, 'devices'));
+switcher('c');
+</script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en" class="loading">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>What Bitview can see</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --ground: oklch(98.6% 0 0);
+  --ink: oklch(17% 0.005 270);
+  --soft: oklch(17% 0.005 270 / 0.62);
+  --line: oklch(17% 0.005 270 / 0.13);
+  --bar: oklch(17% 0.005 270);
+  --unread: oklch(17% 0.005 270 / 0.09);
+  --kept: oklch(52% 0.13 150);
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+/* What the data fills in stays hidden until it has arrived, so nothing moves while it loads. */
+.loading main { visibility: hidden; }
+html, body { margin: 0; background: var(--ground); color: var(--ink); overflow-x: clip; }
+body { font: 16px/1.55 "IBM Plex Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+main { max-width: 1120px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px 96px; }
+header { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--soft); margin-bottom: 22px; }
+header a { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; color: var(--ink); font-weight: 600; text-decoration: none; }
+h1 { font-weight: 600; font-size: clamp(24px, 6.2vw, 40px); line-height: 1.12; letter-spacing: -0.02em; margin: 0 0 10px; text-wrap: balance; max-width: 18em; }
+.lede { color: var(--soft); margin: 0 0 16px; max-width: 36em; font-size: 15px; }
+.record { display: flex; flex-wrap: wrap; gap: 5px 4px; font: 12.5px/1.25 var(--mono); padding: 14px 0 16px; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); }
+.record span { padding: 2px 4px; border-radius: 2px; white-space: nowrap; }
+.record [data-m="withheld"] { background: var(--bar); color: var(--ground); }
+.record [data-m="unread"] { background: var(--unread); width: var(--w); height: calc(1.25em + 4px); }
+.record [data-m="published"] { color: var(--ink); box-shadow: inset 0 -2px var(--kept); }
+.record [data-m="grouped"] { color: var(--ink); box-shadow: inset 0 -2px oklch(52% 0.13 150 / 0.4); }
+.record span[data-m="published"]::after, .record span[data-m="grouped"]::after { content: attr(data-to); color: var(--soft); margin-left: 6px; font-family: "IBM Plex Sans", sans-serif; }
+.key { display: grid; gap: 6px; grid-area: key; font-size: 13px; color: var(--soft); margin: 14px 0 0; }
+.key span { display: flex; gap: 8px; align-items: center; }
+.key i { width: 26px; height: 12px; border-radius: 2px; flex: none; }
+.key b { color: var(--ink); font-weight: 600; }
+.split { display: grid; gap: 16px; grid-template-areas: 'head' 'record' 'key'; }
+.split > div:first-child { grid-area: head; } .record { grid-area: record; }
+section { margin-top: 64px; }
+h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 14px; }
+.prose { font-size: 18px; line-height: 1.6; max-width: 32em; margin: 0 0 24px; text-wrap: pretty; }
+.prose b { font-weight: 600; }
+svg { display: block; width: 100%; overflow: visible; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+th { text-align: left; font-weight: 500; color: var(--soft); padding: 6px 0; border-bottom: 1px solid var(--ink); }
+td { padding: 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+td:last-child, th:last-child { text-align: right; }
+.cols { display: grid; gap: 36px; margin-top: 36px; }
+.ledger td:first-child { width: 42%; padding-right: 16px; font-weight: 500; }
+.ledger td:nth-child(2) { color: var(--soft); }
+.ledger td:last-child { white-space: nowrap; padding-left: 12px; }
+@media (min-width: 900px) {
+  .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-areas: 'head record' 'key record'; gap: 16px 56px; padding-top: 24px; align-content: start; }
+  .cols { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .record { font-size: 13px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header><a href="https://bitview.space">Bitview</a><span id="updated"></span></header>
+  <div class="split">
+    <div>
+      <h1>One request to Bitview, as Cloudflare records it.</h1>
+      <p class="lede" id="lede"></p>
+    </div>
+    <div class="key" id="key"></div>
+    <div class="record" id="record" aria-label="The fields of one request record"></div>
+  </div>
+  <section>
+    <h2>What the published counts say</h2>
+    <p class="prose" id="prose"></p>
+    <svg id="chart" height="160" aria-label="Requests per hour"></svg>
+    <div class="cols" id="cols"></div>
+  </section>
+  <section>
+    <h2>Every kind of record, and what happens to it</h2>
+    <table class="ledger"><thead><tr><th>What Cloudflare records</th><th>Here</th><th>Kept</th></tr></thead><tbody id="ledger"></tbody></table>
+  </section>
+</main>
+<script type="module">
+import { load, sum, routes, fmt, country, switcher } from '../data.js';
+
+const d = await load(4);
+const set = d.inv.datasets.find((s) => s.name === 'httpRequestsAdaptive');
+const TO = {
+  clientRequestPath: 'to its route', clientRequestHTTPHost: 'public hosts only', datetime: 'to the hour', datetimeHour: 'per hour',
+  clientCountryName: 'counted per country', userAgentBrowser: 'family only', userAgentOS: 'no version', edgeResponseStatus: 'counted per code',
+  originResponseDurationMs: 'median and p95', date: 'per day',
+};
+const fields = set.fields.map((f) => [f, d.marks.get(f)?.mark ?? 'unread']);
+const count = (m) => fields.filter((f) => f[1] === m).length;
+document.getElementById('record').innerHTML = fields.map(([f, m]) =>
+  m === 'unread' ? `<span data-m="unread" title="${f}" style="--w:${Math.max(2, f.length * 0.32).toFixed(1)}ch"></span>` : `<span data-m="${m}"${TO[f] ? ` data-to="${TO[f]}"` : ''}>${f}</span>`).join('');
+document.getElementById('lede').textContent = `These are the ${set.fields.length} fields Cloudflare keeps for every request, for ${set.kept}. We read ${count('published') + count('grouped')} of them, and publish only how many requests share each value.`;
+document.getElementById('key').innerHTML = [
+  ['background:var(--bar)', count('withheld'), 'never published: your IP address, browser string, network, what you looked up'],
+  ['background:var(--unread)', count('unread'), 'never read by anything of ours'],
+  ['box-shadow:inset 0 -2px var(--kept)', count('published'), 'counted and published'],
+  ['box-shadow:inset 0 -2px oklch(52% 0.13 150 / 0.4)', count('grouped'), 'reduced, then counted'],
+].map(([s, n, w]) => `<span><i style="${s}"></i><span><b>${n}</b> ${w}</span></span>`).join('');
+document.getElementById('updated').textContent = `Through ${fmt.clock(new Date(d.now.through))} UTC today`;
+
+const last = d.full.at(-1), week = d.full.slice(-7), month = d.full.slice(-30);
+const r = routes(month);
+const api = r.kinds.find(([k]) => k === 'API')?.[1] ?? 0, all = r.kinds.reduce((s, [, v]) => s + v, 0);
+const top = sum(month, 'countries');
+const errors = Object.entries(last.status.counts).filter(([k]) => k[0] === '5').reduce((s, [, v]) => s + v, 0);
+document.getElementById('prose').innerHTML = `On ${fmt.day(new Date(last.date))}, Cloudflare answered <b>${fmt.count(last.requests)}</b> requests for Bitview, <b>${fmt.count(last.pageViews)}</b> of them pages, from about <b>${fmt.count(last.uniques)}</b> IP addresses. Over the last 30 days, <b>${fmt.pct(api / all)}</b> of requests went to the API, and the most came from <b>${country(top[0][0])}</b>. Bitview's servers answered half within <b>${last.origin.p50} ms</b>; <b>${errors ? fmt.whole(errors) : 'none'}</b> ended in a server error.`;
+
+const hrs = d.hours.slice(-24 * 14), chart = document.getElementById('chart');
+const w = chart.clientWidth, h = 160, max = Math.max(...hrs.map((x) => x.requests));
+const bw = w / hrs.length;
+chart.innerHTML = hrs.map((x, i) => `<rect x="${(i * bw).toFixed(2)}" width="${Math.max(bw - 0.6, 0.6).toFixed(2)}" y="${(h - 20 - (x.requests / max) * (h - 34)).toFixed(1)}" height="${((x.requests / max) * (h - 34)).toFixed(1)}" fill="var(--ink)" opacity="${new Date(x.t).getUTCDate() % 2 ? 0.85 : 0.55}"/>`).join('')
+  + `<text x="0" y="${h - 2}" font-size="12" fill="var(--soft)">${fmt.day(new Date(hrs[0].t))}</text><text x="${w}" y="${h - 2}" font-size="12" fill="var(--soft)" text-anchor="end">requests per hour, last 14 days</text>`;
+
+const table = (title, rows, label = (k) => k) => {
+  const total = rows.reduce((s, [, v]) => s + v, 0);
+  return `<div><h2>${title}</h2><table><tbody>${rows.slice(0, 6).map(([k, v]) => `<tr><td>${label(k)}</td><td>${fmt.pct(v / total)}</td></tr>`).join('')}</tbody></table></div>`;
+};
+document.getElementById('cols').innerHTML = table('Countries', top, country) + table('Routes', r.each, (k) => k.replace('bitview.space', '')) + table('Browsers', sum(month, 'browsers'));
+const MARK = { published: 'Published', grouped: 'Grouped', 'not published': 'Never published' };
+document.getElementById('ledger').innerHTML = d.inv.policy.map((p) => `<tr><td>${p.what}</td><td>${MARK[p.mark]}. ${p.how}</td><td>${p.kept}</td></tr>`).join('');
+switcher('b');
+</script>
+</body>
+</html>
