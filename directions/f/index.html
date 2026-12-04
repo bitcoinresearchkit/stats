@@ -277,7 +277,7 @@ $('field').setAttribute('aria-label', `${count(all)} requests as squares of ${wh
 $('unit').textContent = `One square for every ${whole(UNIT)} requests, rounded. ${day(s.day.date)}, the last full day: Cloudflare's estimate for bitview.space, mcp.bitview.space and stats.bitview.space, from a 1-in-${s.day.sampleInterval} sample.`;
 const api = today.filter((u) => u.kind === 'API');
 $('apihead').textContent = `The API's ${count(level.API)} calls, by what they asked for`;
-$('api').innerHTML = rank(api.map((u) => [u.use, u.n, 'var(--api)']), all);
+$('api').innerHTML = rank(api.map((u) => [u.use, u.n, 'var(--api)']), level.API);
 
 // ---------------------------------------------------------------- history, led by the one line that is whole zone every day
 const year = d.full;
