@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en" class="loading">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bitview usage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --ground: oklch(99.2% 0.002 240);
+  --ink: oklch(20% 0.02 250);
+  --soft: oklch(20% 0.02 250 / 0.64);
+  --faint: oklch(20% 0.02 250 / 0.08);
+  --line: oklch(20% 0.02 250 / 0.12);
+  --API: oklch(50% 0.11 195);
+  --Pages: oklch(66% 0.16 60);
+  --MCP: oklch(55% 0.2 25);
+}
+* { box-sizing: border-box; }
+.loading main { visibility: hidden; }
+html, body { margin: 0; background: var(--ground); color: var(--ink); overflow-x: clip; }
+body { font: 16px/1.5 'Schibsted Grotesk', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+
+main { max-width: 1120px; margin: 0 auto; padding: max(12px, env(safe-area-inset-top)) 16px 96px; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; color: var(--soft); padding-bottom: 18px; }
+header a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: -12px 0; text-decoration: none; font-weight: 700; color: var(--ink); }
+h1 { font-size: clamp(30px, 8.4vw, 60px); line-height: 1.02; letter-spacing: -0.035em; font-weight: 800; margin: 0; text-wrap: balance; }
+.lede { margin: 10px 0 0; font-size: 16px; color: var(--soft); max-width: 32em; text-wrap: pretty; }
+.lede b { color: var(--ink); font-weight: 600; }
+h2 { font-size: clamp(22px, 5.6vw, 32px); line-height: 1.1; letter-spacing: -0.025em; font-weight: 750; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--soft); font-size: 14px; margin: 0 0 16px; max-width: 44em; text-wrap: pretty; }
+section { margin-top: 64px; }
+
+/* The signature: of every 100 requests, what they ask for. */
+.hundred { margin-top: 26px; }
+.hundred h3 { font-size: 14px; font-weight: 600; color: var(--soft); margin: 0 0 4px; }
+.use { display: grid; grid-template-columns: 3.1ch minmax(0, 1fr); gap: 0 12px; padding: 7px 0; border-top: 1px solid var(--line); align-items: baseline; }
+.use b { font-size: 22px; font-weight: 750; letter-spacing: -0.02em; text-align: right; line-height: 1.1; }
+.use span { font-size: 15px; }
+.use i { grid-column: 1 / -1; display: block; height: var(--sq); margin-top: 5px; width: calc(var(--n) * var(--pitch)); max-width: 100%;
+  background: repeating-linear-gradient(90deg, var(--c) 0 calc(var(--pitch) - 2px), transparent 0 var(--pitch)); }
+.use.small b { font-size: 16px; color: var(--soft); }
+.key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--soft); margin-top: 10px; }
+.key span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 1px; margin-right: 6px; background: var(--c); }
+
+/* Growth: a column per month. */
+.months { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; align-items: end; height: 200px; }
+.months div { display: grid; align-content: end; gap: 4px; height: 100%; font-size: 11px; color: var(--soft); text-align: center; }
+.months i { display: block; background: var(--API); border-radius: 2px 2px 0 0; }
+.months div:last-child i { background: var(--ink); }
+.months em { font-style: normal; font-weight: 600; color: var(--ink); font-size: 12px; }
+.figs { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: 22px 0 0; }
+.figs div { display: grid; }
+.figs b { font-size: 26px; font-weight: 750; letter-spacing: -0.02em; line-height: 1.15; }
+.figs span { font-size: 13px; color: var(--soft); }
+
+/* Ranked bars. */
+.bars { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.bars li span:last-child { color: var(--soft); }
+.bars li i { grid-column: 1 / -1; height: 6px; border-radius: 1px; background: var(--c, var(--ink)); width: max(2px, var(--w)); }
+.note { font-size: 13px; color: var(--soft); margin: 12px 0 0; max-width: 46em; text-wrap: pretty; }
+.cols2 { display: grid; gap: 40px; }
+
+/* Everything else we count. */
+.all { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 28px 32px; }
+.all h3 { font-size: 15px; font-weight: 650; margin: 0 0 4px; }
+.all .bars li { font-size: 14px; padding: 4px 0; }
+.all .bars li i { height: 4px; }
+
+/* How we count. */
+.sieve { display: grid; grid-template-columns: repeat(auto-fill, 4px); gap: 2px; margin: 8px 0 14px; }
+.sieve i { height: 14px; background: var(--faint); }
+.sieve i.p { background: var(--API); } .sieve i.g { background: oklch(50% 0.11 195 / 0.45); } .sieve i.w { background: var(--ink); }
+.held { display: grid; gap: 0; }
+.held div { display: grid; gap: 2px 24px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.held b { font-weight: 600; }
+.held span { color: var(--soft); }
+a { color: inherit; text-underline-offset: 3px; }
+footer { margin-top: 64px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--soft); }
+
+@media (min-width: 900px) {
+  .hero { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); grid-template-areas: 'title uses' 'grow uses'; gap: 0 64px; align-items: start; padding-top: 32px; }
+  .hero > :first-child { grid-area: title; } .hundred { grid-area: uses; } .hero > section { grid-area: grow; margin-top: 56px; }
+  .hero .months { height: 180px; }
+  .hundred { margin-top: 6px; }
+  .cols2 { grid-template-columns: 1fr 1fr; gap: 64px; }
+  .held div { grid-template-columns: 0.4fr 1fr; }
+  section { margin-top: 96px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header><a href="https://bitview.space"><img src="https://bitview.space/assets/favicon/favicon.svg" alt="" width="17" height="20">Bitview</a><span id="fresh"></span></header>
+  <div class="hero">
+    <div>
+      <h1 id="title"></h1>
+      <p class="lede" id="lede"></p>
+    </div>
+    <div class="hundred">
+      <h3 id="of"></h3>
+      <div id="uses"></div>
+      <div class="key" id="key"></div>
+    </div>
+    <section aria-labelledby="grow">
+      <h2 id="grow"></h2>
+      <p class="sub" id="growsub"></p>
+      <div class="months" id="months" role="img"></div>
+      <div class="figs" id="totals"></div>
+    </section>
+  </div>
+
+
+  <section class="cols2">
+    <div>
+      <h2 id="who"></h2>
+      <p class="sub" id="whosub"></p>
+      <ul class="bars" id="bots"></ul>
+      <p class="note" id="botnote"></p>
+    </div>
+    <div>
+      <h2 id="where"></h2>
+      <p class="sub">Requests in the same 30 days, by the country Cloudflare places the IP address in.</p>
+      <ul class="bars" id="countries"></ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="up">
+    <h2 id="up"></h2>
+    <p class="sub" id="upsub"></p>
+    <div class="figs" id="upfigs"></div>
+  </section>
+
+  <section aria-labelledby="else">
+    <h2 id="else">Everything else we count</h2>
+    <p class="sub" id="elsesub"></p>
+    <div class="all" id="all"></div>
+  </section>
+
+  <section aria-labelledby="how">
+    <h2 id="how"></h2>
+    <p class="sub" id="howsub"></p>
+    <div class="sieve" id="sieve" role="img"></div>
+    <div class="key" id="sievekey"></div>
+    <h3 style="font-size:15px;margin:28px 0 4px">Never read, and why</h3>
+    <div class="held" id="held"></div>
+  </section>
+
+  <footer id="foot"></footer>
+</main>
+<script type="module">
+import { load, fmt, country, switcher, stats, sieve, sum, BREAKDOWNS } from '../data.js';
+
+const d = await load(99);
+const s = stats(d);
+const $ = (id) => document.getElementById(id);
+const day = (iso) => fmt.day(new Date(iso));
+const pct100 = (x) => { const v = x * 100; return v >= 1 ? String(Math.round(v)) : v >= 0.05 ? v.toFixed(1) : '<0.1'; };
+const words = (k) => k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
+
+$('fresh').textContent = `Counts to ${fmt.clock(new Date(d.now.through))} UTC`;
+$('title').textContent = `${fmt.count(s.totals.requests).replace('M', ' million')} requests in 30 days`;
+$('lede').innerHTML = `From about <b>${fmt.whole(Math.round(s.totals.uniques / 100) * 100)} IP addresses a day</b>, counted and never kept: <b>${Math.round(s.growth)} times</b> as many a day as a year ago.`;
+
+// ---------------------------------------------------------------- of every 100 requests
+$('of').textContent = `Of every 100 requests, ${day(s.window.from)} to ${day(s.window.to)}:`;
+const top = s.uses[0].n / s.routedAll * 100;
+const scale = Math.max(50, Math.ceil(top));
+const drawUses = () => {
+  const w = $('uses').clientWidth + 2;
+  const pitch = Math.max(5, Math.floor(w / scale));
+  $('uses').style.cssText = `--pitch:${pitch}px;--sq:${pitch - 2}px`;
+};
+$('uses').innerHTML = s.uses.map((u) => {
+  const x = u.n / s.routedAll;
+  return `<div class="use${x < 0.01 ? ' small' : ''}" style="--n:${x * 100};--c:var(--${u.kind})"><b>${pct100(x)}</b><span>${u.use}</span><i></i></div>`;
+}).join('');
+drawUses();
+addEventListener('resize', drawUses);
+$('key').innerHTML = [['API', 'API calls'], ['Pages', 'Pages'], ['MCP', 'AI agents (MCP)']].map(([k, w]) => `<span style="--c:var(--${k})">${w} ${fmt.pct(s.kinds[k] / s.routedAll)}</span>`).join('');
+
+// ---------------------------------------------------------------- growth
+$('grow').textContent = `${Math.round(s.growth)} times as many IP addresses a day as a year ago`;
+$('growsub').textContent = `A typical day's distinct IP addresses, each month: ${fmt.whole(s.first.uniques)} in ${fmt.month(s.first.month)}, ${fmt.whole(s.last.uniques)} in ${fmt.month(s.last.month)}. ${fmt.whole(s.day.uniques)} on ${day(s.day.date)}, the last full day; the most was ${fmt.whole(s.peak.uniques)} on ${day(s.peak.date)}. Cloudflare counts them for the whole zone, a day at a time; one person can use several and many can share one.`;
+const maxU = Math.max(...s.months.map((m) => m.uniques));
+const mon = new Intl.DateTimeFormat('en', { month: 'narrow', timeZone: 'UTC' });
+$('months').setAttribute('aria-label', 'Median IP addresses a day, per month');
+$('months').innerHTML = s.months.map((m, i) => `<div title="${m.month}: ${fmt.whole(m.uniques)} a day">${i === 0 || i === s.months.length - 1 ? `<em>${fmt.count(m.uniques)}</em>` : ''}<i style="height:${(m.uniques / maxU) * 150}px"></i>${mon.format(new Date(m.month + '-15'))}</div>`).join('');
+$('totals').innerHTML = [
+  [fmt.count(s.totals.requests), 'requests in 30 days'], [fmt.count(s.totals.pageViews), 'page views'],
+  [fmt.bytes(s.totals.bytes), `sent, ${fmt.pct(s.totals.cached)} from cache`], [fmt.count(s.day.requests), `requests on ${day(s.day.date)}`],
+].map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
+
+// ---------------------------------------------------------------- bots and AI
+const share = (n) => n / s.bots.all;
+const [crawl] = s.bots.ai;
+$('who').textContent = `AI crawlers read Bitview ${(crawl[1] / s.bots.search).toFixed(1)} times as much as search engines`;
+$('whosub').textContent = `Cloudflare verifies ${fmt.pct(share(s.bots.verified))} of requests as known bots, by category. It can't tell the other ${fmt.pct(1 - share(s.bots.verified))} apart: browsers, scripts and bots it doesn't know.`;
+const maxB = s.bots.list[0][1];
+const isAI = (k) => k.startsWith('AI');
+$('bots').innerHTML = s.bots.list.map(([k, v]) => `<li style="--w:${(v / maxB) * 100}%;--c:${isAI(k) ? 'var(--MCP)' : 'var(--ink)'}"><span>${k}</span><span>${pct100(share(v))} in 100</span><i></i></li>`).join('');
+$('botnote').textContent = `AI agents also called Bitview's MCP server ${fmt.count(s.kinds.MCP)} times, ${fmt.pct(s.kinds.MCP / s.routedAll)} of requests: those are AI by how they ask, not by Cloudflare's check.`;
+const c0 = s.countries[0], c1 = s.countries[1];
+const cAll = s.countries.reduce((a, [, v]) => a + v, 0);
+$('where').textContent = `${country(c0[0])} ${fmt.pct(c0[1] / cAll)}, ${country(c1[0])} ${fmt.pct(c1[1] / cAll)}`;
+const topC = s.countries.slice(0, 10);
+$('countries').innerHTML = topC.map(([k, v]) => `<li style="--w:${(v / topC[0][1]) * 100}%"><span>${country(k)}</span><span>${fmt.pct(v / cAll)}</span><i></i></li>`).join('') + `<li style="--w:0"><span>${s.countries.length - 10} more countries</span><span>${fmt.pct(s.countries.slice(10).reduce((a, [, v]) => a + v, 0) / cAll)}</span></li>`;
+
+// ---------------------------------------------------------------- up and fast
+const fine = new Intl.NumberFormat('en', { style: 'percent', maximumSignificantDigits: 2 });
+$('up').textContent = s.up.servers >= 2 && s.up.errors < 0.005 ? `Up, and half the answers under ${s.up.p50} ms` : `${s.up.servers} server${s.up.servers === 1 ? '' : 's'} answering`;
+$('upsub').textContent = `The last 24 hours to ${fmt.clock(new Date(d.now.through))} UTC: ${fmt.count(s.up.requests)} requests. Times are how long Bitview's servers took on the requests Cloudflare passed on.`;
+$('upfigs').innerHTML = [
+  [s.up.servers, 'servers answering'], [`${s.up.p50} ms`, 'half the answers took less'], [`${s.up.p95} ms`, `95% took less (usual ${s.up.p95week} ms)`],
+  [fine.format(s.up.errors), `server errors (usual ${fine.format(s.up.errorsWeek)})`], [fmt.pct(s.up.ok), 'answered fine or redirected'],
+].map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
+
+// ---------------------------------------------------------------- everything else
+$('elsesub').textContent = `Each breakdown Cloudflare gives for the same 30 days, its largest parts first. Shares from sampled data are estimates.`;
+$('all').innerHTML = BREAKDOWNS.map(([f, title]) => {
+  const list = sum(s.month, f);
+  const all = list.reduce((a, [, v]) => a + v, 0);
+  if (!all) return `<div><h3>${title}</h3><p class="note">None in these 30 days.</p></div>`;
+  const top4 = list.slice(0, 4);
+  return `<div><h3>${title}</h3><ul class="bars">${top4.map(([k, v]) => `<li style="--w:${(v / all) * 100}%"><span>${f === 'colos' || f === 'status' ? k : words(k)}</span><span>${pct100(v / all)}%</span><i></i></li>`).join('')}${list.length > 4 ? `<li style="--w:0"><span>${list.length - 4} more</span><span>${pct100(list.slice(4).reduce((a, [, v]) => a + v, 0) / all)}%</span></li>` : ''}</ul></div>`;
+}).join('');
+
+// ---------------------------------------------------------------- how we count
+const n = sieve(d.marks);
+$('how').textContent = `How we count: ${n.published} of ${fmt.whole(n.all)} records, and nobody's own`;
+$('howsub').textContent = `Cloudflare answers every request to Bitview and offers its operators ${fmt.whole(n.all)} kinds of record about them. We publish ${n.published}, only as counts per hour or day, reduce ${n.grouped} more before counting (a path to its route, a time to its hour), and never read the other ${fmt.whole(n.withheld + n.unread)}. One script, pull.py, does the counting, every hour.`;
+const ORDER = ['published', 'grouped', 'withheld', 'unread'];
+const cls = { published: 'p', grouped: 'g', withheld: 'w', unread: '' };
+$('sieve').setAttribute('aria-label', `${n.all} kinds of record, one bar each`);
+$('sieve').innerHTML = [...d.marks.values()].sort((a, b) => ORDER.indexOf(a.mark) - ORDER.indexOf(b.mark)).map((m) => `<i class="${cls[m.mark]}"></i>`).join('');
+$('sievekey').innerHTML = [['var(--API)', n.published, 'published as counts'], ['oklch(50% 0.11 195 / 0.45)', n.grouped, 'reduced, then counted'], ['var(--ink)', n.withheld, 'could single someone out: never read'], ['var(--faint)', n.unread, 'never read either']].map(([c, k, w]) => `<span style="--c:${c}"><b>${k}</b> ${w}</span>`).join('');
+$('held').innerHTML = d.inv.policy.filter((p) => p.mark === 'not published' && p.what !== 'Everything else').map((p) => `<div><b>${p.what}</b><span>${p.how} Cloudflare keeps it ${p.kept}.</span></div>`).join('');
+$('foot').innerHTML = `Counts from Cloudflare's analytics for bitview.space, mcp.bitview.space and stats.bitview.space, pulled every hour; last at ${fmt.clock(new Date(d.now.pulled))} UTC. The data, the script and every field Cloudflare offers: <a href="https://github.com/bitcoinresearchkit/stats">github.com/bitcoinresearchkit/stats</a>.`;
+
+switcher('d');
+</script>
+</body>
+</html>
