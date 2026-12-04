@@ -25,25 +25,27 @@ html, body { margin: 0; background: var(--ground); color: var(--ink); overflow-x
 body { font: 16px/1.55 "IBM Plex Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
 main { max-width: 1120px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px 96px; }
 header { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--soft); margin-bottom: 22px; }
-header a { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; color: var(--ink); font-weight: 600; text-decoration: none; }
-h1 { font-weight: 600; font-size: clamp(24px, 6.2vw, 40px); line-height: 1.12; letter-spacing: -0.02em; margin: 0 0 10px; text-wrap: balance; max-width: 18em; }
-.lede { color: var(--soft); margin: 0 0 16px; max-width: 36em; font-size: 15px; }
+header a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: -12px 0; color: var(--ink); font-weight: 600; text-decoration: none; }
+h1 { font-weight: 600; font-size: clamp(24px, 6.2vw, 40px); line-height: 1.12; letter-spacing: -0.02em; margin: 0 0 8px; text-wrap: balance; max-width: 18em; }
+.lede { color: var(--soft); margin: 0; max-width: 36em; font-size: 15px; }
 .record { display: flex; flex-wrap: wrap; gap: 5px 4px; font: 12.5px/1.25 var(--mono); padding: 14px 0 16px; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); }
 .record span { padding: 2px 4px; border-radius: 2px; white-space: nowrap; }
-.record [data-m="withheld"] { background: var(--bar); color: var(--ground); }
+.record [data-m="withheld"] { background: var(--bar); color: transparent; user-select: none; }
 .record [data-m="unread"] { background: var(--unread); width: var(--w); height: calc(1.25em + 4px); }
-.record [data-m="published"] { color: var(--ink); box-shadow: inset 0 -2px var(--kept); }
-.record [data-m="grouped"] { color: var(--ink); box-shadow: inset 0 -2px oklch(52% 0.13 150 / 0.4); }
+.record [data-m="published"] { color: var(--ink); background: oklch(52% 0.13 150 / 0.16); box-shadow: inset 0 -2px var(--kept); }
+.record [data-m="grouped"] { color: var(--ink); box-shadow: inset 0 0 0 1px oklch(52% 0.13 150 / 0.55); }
 .record span[data-m="published"]::after, .record span[data-m="grouped"]::after { content: attr(data-to); color: var(--soft); margin-left: 6px; font-family: "IBM Plex Sans", sans-serif; }
-.key { display: grid; gap: 6px; grid-area: key; font-size: 13px; color: var(--soft); margin: 14px 0 0; }
-.key span { display: flex; gap: 8px; align-items: center; }
+.key { display: grid; grid-template-columns: 26px 2.2em minmax(0, 1fr); align-items: center; gap: 7px 10px; grid-area: key; font-size: 13px; color: var(--soft); margin: 0; }
+.key b { text-align: right; }
 .key i { width: 26px; height: 12px; border-radius: 2px; flex: none; }
 .key b { color: var(--ink); font-weight: 600; }
-.split { display: grid; gap: 16px; grid-template-areas: 'head' 'record' 'key'; }
+.split { display: grid; gap: 16px; grid-template-areas: 'head' 'key' 'record'; }
 .split > div:first-child { grid-area: head; } .record { grid-area: record; }
 section { margin-top: 64px; }
 h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 14px; }
-.prose { font-size: 18px; line-height: 1.6; max-width: 32em; margin: 0 0 24px; text-wrap: pretty; }
+.big { font-size: clamp(44px, 12vw, 72px); font-weight: 600; letter-spacing: -0.03em; line-height: 1; margin: 0 0 4px; }
+.big + p { color: var(--soft); margin: 0 0 20px; }
+.prose { font-size: 16px; line-height: 1.6; max-width: 36em; margin: 0 0 28px; text-wrap: pretty; }
 .prose b { font-weight: 600; }
 svg { display: block; width: 100%; overflow: visible; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
@@ -63,10 +65,10 @@ td:last-child, th:last-child { text-align: right; }
 </head>
 <body>
 <main>
-  <header><a href="https://bitview.space">Bitview</a><span id="updated"></span></header>
+  <header><a href="https://bitview.space"><img src="https://bitview.space/assets/favicon/favicon.svg" alt="" width="17" height="20">Bitview</a><span id="updated"></span></header>
   <div class="split">
     <div>
-      <h1>One request to Bitview, as Cloudflare records it.</h1>
+      <h1>Every request to Bitview, as Cloudflare records it.</h1>
       <p class="lede" id="lede"></p>
     </div>
     <div class="key" id="key"></div>
@@ -74,8 +76,9 @@ td:last-child, th:last-child { text-align: right; }
   </div>
   <section>
     <h2>What the published counts say</h2>
+    <p class="big" id="big"></p><p id="bigsub"></p>
     <p class="prose" id="prose"></p>
-    <svg id="chart" height="160" aria-label="Requests per hour"></svg>
+    <svg id="chart" height="200" aria-label="Requests per hour"></svg>
     <div class="cols" id="cols"></div>
   </section>
   <section>
@@ -97,13 +100,13 @@ const fields = set.fields.map((f) => [f, d.marks.get(f)?.mark ?? 'unread']);
 const count = (m) => fields.filter((f) => f[1] === m).length;
 document.getElementById('record').innerHTML = fields.map(([f, m]) =>
   m === 'unread' ? `<span data-m="unread" title="${f}" style="--w:${Math.max(2, f.length * 0.32).toFixed(1)}ch"></span>` : `<span data-m="${m}"${TO[f] ? ` data-to="${TO[f]}"` : ''}>${f}</span>`).join('');
-document.getElementById('lede').textContent = `These are the ${set.fields.length} fields Cloudflare keeps for every request, for ${set.kept}. We read ${count('published') + count('grouped')} of them, and publish only how many requests share each value.`;
+document.getElementById('lede').textContent = `The ${set.fields.length} fields Cloudflare keeps for each one, for ${set.kept}. We publish only how many requests share a value, from ${count('published') + count('grouped')} of them.`;
 document.getElementById('key').innerHTML = [
-  ['background:var(--bar)', count('withheld'), 'never published: your IP address, browser string, network, what you looked up'],
-  ['background:var(--unread)', count('unread'), 'never read by anything of ours'],
-  ['box-shadow:inset 0 -2px var(--kept)', count('published'), 'counted and published'],
-  ['box-shadow:inset 0 -2px oklch(52% 0.13 150 / 0.4)', count('grouped'), 'reduced, then counted'],
-].map(([s, n, w]) => `<span><i style="${s}"></i><span><b>${n}</b> ${w}</span></span>`).join('');
+  ['background:var(--bar)', count('withheld'), 'blacked out, never read: your IP address, browser string, network, what you looked up, request ids, the minute'],
+  ['background:oklch(52% 0.13 150 / 0.16);box-shadow:inset 0 -2px var(--kept)', count('published'), 'counted and published'],
+  ['box-shadow:inset 0 0 0 1px oklch(52% 0.13 150 / 0.55)', count('grouped'), 'reduced first, then counted'],
+  ['background:var(--unread)', count('unread'), 'never read: security, rules and timings'],
+].map(([st, n, w]) => `<i style="${st}"></i><b>${n}</b><span>${w}</span>`).join('');
 document.getElementById('updated').textContent = `Through ${fmt.clock(new Date(d.now.through))} UTC today`;
 
 const last = d.full.at(-1), week = d.full.slice(-7), month = d.full.slice(-30);
@@ -111,13 +114,17 @@ const r = routes(month);
 const api = r.kinds.find(([k]) => k === 'API')?.[1] ?? 0, all = r.kinds.reduce((s, [, v]) => s + v, 0);
 const top = sum(month, 'countries');
 const errors = Object.entries(last.status.counts).filter(([k]) => k[0] === '5').reduce((s, [, v]) => s + v, 0);
-document.getElementById('prose').innerHTML = `On ${fmt.day(new Date(last.date))}, Cloudflare answered <b>${fmt.count(last.requests)}</b> requests for Bitview, <b>${fmt.count(last.pageViews)}</b> of them pages, from about <b>${fmt.count(last.uniques)}</b> IP addresses. Over the last 30 days, <b>${fmt.pct(api / all)}</b> of requests went to the API, and the most came from <b>${country(top[0][0])}</b>. Bitview's servers answered half within <b>${last.origin.p50} ms</b>; <b>${errors ? fmt.whole(errors) : 'none'}</b> ended in a server error.`;
+document.getElementById('big').textContent = fmt.count(last.requests);
+document.getElementById('bigsub').textContent = `requests on ${fmt.day(new Date(last.date))}, the last full day in UTC`;
+document.getElementById('prose').innerHTML = `<b>${fmt.count(last.pageViews)}</b> of them were pages, from about <b>${fmt.count(last.uniques)}</b> IP addresses. Over the last 30 days, <b>${fmt.pct(api / all)}</b> of requests went to the API, and the most came from <b>${country(top[0][0])}</b>. Bitview's servers answered half within <b>${last.origin.p50} ms</b>; <b>${errors ? fmt.whole(errors) : 'none'}</b> ended in a server error.`;
 
 const hrs = d.hours.slice(-24 * 14), chart = document.getElementById('chart');
-const w = chart.clientWidth, h = 160, max = Math.max(...hrs.map((x) => x.requests));
+const w = chart.clientWidth, h = 200, max = Math.max(...hrs.map((x) => x.requests));
 const bw = w / hrs.length;
-chart.innerHTML = hrs.map((x, i) => `<rect x="${(i * bw).toFixed(2)}" width="${Math.max(bw - 0.6, 0.6).toFixed(2)}" y="${(h - 20 - (x.requests / max) * (h - 34)).toFixed(1)}" height="${((x.requests / max) * (h - 34)).toFixed(1)}" fill="var(--ink)" opacity="${new Date(x.t).getUTCDate() % 2 ? 0.85 : 0.55}"/>`).join('')
-  + `<text x="0" y="${h - 2}" font-size="12" fill="var(--soft)">${fmt.day(new Date(hrs[0].t))}</text><text x="${w}" y="${h - 2}" font-size="12" fill="var(--soft)" text-anchor="end">requests per hour, last 14 days</text>`;
+const peak = hrs.reduce((m, x) => (x.requests > m.requests ? x : m));
+chart.innerHTML = hrs.map((x, i) => `<rect x="${(i * bw).toFixed(2)}" width="${Math.max(bw - 0.6, 0.6).toFixed(2)}" y="${(h - 20 - (x.requests / max) * (h - 34)).toFixed(1)}" height="${((x.requests / max) * (h - 34)).toFixed(1)}" fill="${x === peak ? 'var(--kept)' : 'var(--ink)'}"/>`).join('')
+  + `<text x="${Math.min(hrs.indexOf(peak) * bw, w - 4)}" y="8" font-size="12" fill="var(--ink)" text-anchor="${hrs.indexOf(peak) > hrs.length / 2 ? 'end' : 'start'}">Busiest hour: ${fmt.count(peak.requests)}, ${fmt.day(new Date(peak.t))} ${fmt.clock(new Date(peak.t))}</text>`
+  + `<text x="0" y="${h - 2}" font-size="12" fill="var(--soft)">${fmt.day(new Date(hrs[0].t))}</text><text x="${w / 2}" y="${h - 2}" font-size="12" fill="var(--soft)" text-anchor="middle">requests per hour</text><text x="${w}" y="${h - 2}" font-size="12" fill="var(--soft)" text-anchor="end">${fmt.day(new Date(hrs.at(-1).t))}</text>`;
 
 const table = (title, rows, label = (k) => k) => {
   const total = rows.reduce((s, [, v]) => s + v, 0);
