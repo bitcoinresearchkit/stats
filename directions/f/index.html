@@ -52,7 +52,7 @@ p { text-wrap: pretty; }
 .change { font-size: 17px; margin: 12px 0 0; max-width: 30em; } .change b { font-weight: 600; }
 .promise { color: var(--soft); margin: 6px 0 0; max-width: 34em; }
 .hero figure { margin-top: 28px; }
-.note { font-size: 13px; color: var(--soft); margin: 12px 0 0; max-width: 36em; text-wrap: pretty; }
+.note { font-size: 13px; color: var(--soft); margin: 12px 0 0; max-width: 32em; text-wrap: pretty; }
 section { margin-top: 88px; }
 .num { font-variant-numeric: tabular-nums; }
 
@@ -93,7 +93,7 @@ section { margin-top: 88px; }
 .multi h3 span { font-weight: 400; color: var(--soft); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--soft); margin: 8px 0 0; }
 .legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; background: var(--c); }
-.since { font-size: 13px; color: var(--soft); margin: 10px 0 0; max-width: 40em; }
+.since { font-size: 13px; color: var(--soft); margin: 10px 0 0; max-width: 32em; }
 .spark { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 6px; }
 .spark li { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) 4.4em; gap: 12px; align-items: center; }
 .spark li b { font-weight: 600; text-align: right; }
@@ -396,7 +396,7 @@ $('cfhead').textContent = `${day(CHECK.date)}, checked against Cloudflare`;
 $('cf').innerHTML = [
   ['Exact, the whole zone', CHECK.exact, ''],
   ['Sampled, the whole zone', CHECK.sampledZone, `The sample overstates by ${((CHECK.sampledZone / CHECK.exact - 1) * 100).toFixed(2)}%.`],
-  ['Sampled, the three public hosts: this page', CHECK.page, `The host filter removes ${((1 - CHECK.page / CHECK.sampledZone) * 100).toFixed(1)}%: development hosts and the servers' own names.`],
+  ['Sampled, the three public hosts: this page', CHECK.page, `The host filter removes ${((1 - CHECK.page / CHECK.sampledZone) * 100).toFixed(1)}%: development hosts and the servers' own names. Cloudflare sampled 1 in ${d.days.find((x) => x.date === CHECK.date).sampleInterval} of that day's requests.`],
 ].map(([k, v, w]) => `<div><span>${k}</span><b>${whole(v)}</b>${w ? `<small>${w}</small>` : ''}</div>`).join('');
 const m = method(d);
 $('held').innerHTML = m.held;
