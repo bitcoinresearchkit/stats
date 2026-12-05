@@ -265,7 +265,7 @@ function how(d) {
   const n = sieve(d.marks);
   const ORDER = ['published', 'grouped', 'withheld', 'unread'], cls = { published: 'p', grouped: 'g', withheld: 'w', unread: '' };
   const grid = [...d.marks].sort((a, b) => ORDER.indexOf(a[1].mark) - ORDER.indexOf(b[1].mark)).map(([f, x]) => `<i class="${cls[x.mark]}" title="${f}"></i>`).join('');
-  const key = [['--c:var(--ink)', n.published, 'published as counts'], ['--c:oklch(20% 0.02 265 / 0.4)', n.grouped, 'reduced, then counted'], ['--s:inset 0 0 0 1.5px var(--ink)', n.withheld, 'could single someone out'], ['--s:inset 0 0 0 1px var(--line)', n.unread, 'never read either']].map(([v, k, w]) => `<span style="${v}"><b>${k}</b> ${w}</span>`).join('');
+  const key = [['--c:var(--ink)', n.published, 'published as counts'], ['--c:var(--grouped)', n.grouped, 'reduced, then counted'], ['--s:inset 0 0 0 1.5px var(--ink)', n.withheld, 'could single someone out'], ['--s:inset 0 0 0 1px var(--line)', n.unread, 'never read either']].map(([v, k, w]) => `<span style="${v}"><b>${k}</b> ${w}</span>`).join('');
   const sample = d.days.find((x) => x.date === CHECK.date).sampleInterval;
   const cf = [
     ['Exact, the whole zone', CHECK.exact, ''],

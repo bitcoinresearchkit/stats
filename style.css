@@ -1,18 +1,23 @@
 /* Every count in the squares of Bitview's orange; the faces are served from fonts/ (OFL, licences beside them). */
 @font-face { font-family: "Abhaya Libre"; src: url("fonts/abhaya-libre-800.woff2") format("woff2"); font-weight: 800; font-display: swap; }
 @font-face { font-family: "Funnel Sans"; src: url("fonts/funnel-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+/* The page follows the system's theme. Each colour is light-dark(light, dark): the dark steps are chosen for the dark
+   ground and validated against it (dataviz validator, contrast), never a flip of the light ones. */
 :root {
-  color-scheme: light;
-  --ground: oklch(98.6% 0.003 264);
-  --ink: oklch(20% 0.02 265);
-  --soft: oklch(20% 0.02 265 / 0.66);
-  --line: oklch(20% 0.02 265 / 0.12);
-  /* Counts in the orange of Bitview's own mark; pages in ink and AI agents in the one cool hue where requests split. */
+  --ground: light-dark(oklch(98.6% 0.003 264), oklch(16% 0.007 265));
+  --ink: light-dark(oklch(20% 0.02 265), oklch(94% 0.006 265));
+  /* Grey is the ink at lower alpha; light text on the dark ground needs more of it to read as well. */
+  --soft: light-dark(oklch(20% 0.02 265 / 0.66), oklch(94% 0.006 265 / 0.76));
+  --line: light-dark(oklch(20% 0.02 265 / 0.12), oklch(94% 0.006 265 / 0.14));
+  --grouped: color-mix(in oklch, var(--ink) 40%, transparent);
+  /* Counts in the orange of Bitview's own mark, in both themes (it clears the dark ground too, and a lighter dark step
+     parted from the mark beside it); pages in ink and AI agents in the one cool hue where requests split. */
   --count: oklch(64.34% 0.191 44.41);
-  --page: oklch(30% 0.035 265);
-  --ai: oklch(57% 0.12 205);
-  --ok: oklch(58% 0.14 150);
-  --off: oklch(52% 0.2 25);
+  --page: light-dark(oklch(30% 0.035 265), oklch(82% 0.035 265));
+  --ai: light-dark(oklch(57% 0.12 205), oklch(68% 0.12 205));
+  /* The dark green sits lighter than the red so the two stay apart for red-green colour blindness. */
+  --ok: light-dark(oklch(58% 0.14 150), oklch(82% 0.15 150));
+  --off: light-dark(oklch(52% 0.2 25), oklch(70% 0.18 25));
   /* The dashed line where the count narrows to the public sites, and its key. */
   --dash: 1px dashed color-mix(in oklch, var(--ink) 50%, transparent);
   --display: "Abhaya Libre", Georgia, serif;
@@ -111,7 +116,7 @@ section { margin-top: 88px; }
 /* How we count: one square for each kind of record Cloudflare offers. */
 .sieve { display: grid; grid-template-columns: repeat(35, minmax(0, 1fr)); gap: 2px; }
 .sieve i { aspect-ratio: 1; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--line); }
-.sieve i.p { background: var(--ink); box-shadow: none; } .sieve i.g { background: oklch(20% 0.02 265 / 0.4); box-shadow: none; }
+.sieve i.p { background: var(--ink); box-shadow: none; } .sieve i.g { background: var(--grouped); box-shadow: none; }
 .sieve i.w { box-shadow: inset 0 0 0 1.5px var(--ink); }
 .skey { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; font-size: 13px; color: var(--soft); margin-top: 12px; }
 .skey span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--c, none); box-shadow: var(--s, none); }
