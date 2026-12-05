@@ -34,23 +34,53 @@ export function countryRows(s) {
   return { all, html: rows(head(s.countries, 7).map(([k, v]) => [/^\d+ more$/.test(k) ? k : country(k), v]), all) };
 }
 
-/** Up and fast: the last 24 hours against the 7 days before; each check says whether it needs a look. */
+const fine = new Intl.NumberFormat('en', { style: 'percent', maximumSignificantDigits: 2 }).format;
+const total = (hs, f) => hs.reduce((a, h) => a + (f(h) ?? 0), 0);
+const mean = (hs, f) => { const v = hs.map(f).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+/** Requests answered with a status matching `test`, out of all, over hours. */
+const statusShare = (hs, test) => {
+  const all = total(hs, (h) => Object.values(h.status ?? {}).reduce((a, v) => a + v, 0));
+  return all ? total(hs, (h) => Object.entries(h.status ?? {}).reduce((a, [k, v]) => a + (test(k) ? v : 0), 0)) / all : null;
+};
+/** Cloudflare's codes for not reaching Bitview's servers: bad gateway, gateway timeout and its own 52x. */
+const unreachable = (k) => k === '502' || k === '504' || /^52\d$/.test(k);
+/**
+ * The live page's checks: off when the value passes `limit` and, with `times`, that many times its usual level (the
+ * 7 days before); `low` checks are off below either.
+ * @type {[string, (hs: any[]) => number | null, (n: number) => string, number, number, boolean, string][]}
+ */
+const CHECKS = [
+  ["Couldn't reach Bitview", (hs) => statusShare(hs, unreachable), fine, 0.002, 3, false, 'Off above 0.2% and 3\u00d7 usual'],
+  ['Server errors (5xx)', (hs) => statusShare(hs, (k) => k[0] === '5'), fine, 0.005, 3, false, 'Off above 0.5% and 3\u00d7 usual'],
+  ['Client errors (4xx)', (hs) => statusShare(hs, (k) => k[0] === '4'), share, 0.1, 2, false, 'Mostly scanners; off above 10% and 2\u00d7 usual'],
+  ['95% of answers took less than', (hs) => mean(hs, (h) => h.origin?.p95), (n) => `${Math.round(n)} ms`, 1000, 2, false, 'Off above 1 s and 2\u00d7 usual'],
+  ['Firewall events a day', (hs) => (hs.length ? (total(hs, (h) => h.firewall) / hs.length) * 24 : null), (n) => compact(Math.round(n)), 1000, 5, false, 'Off above 1,000 and 5\u00d7 usual'],
+  ['Served from cache', (hs) => { const r = total(hs, (h) => h.requests); return r ? total(hs, (h) => h.cachedRequests) / r : null; }, share, 0.05, 0.5, true, 'Off below 5% or half its usual'],
+];
+
+/**
+ * Is it up: each check over the last 24 hours against the 7 days before, the servers behind the public hosts, and
+ * how old the last pull is.
+ */
 export function checks(s, d) {
-  const fine = new Intl.NumberFormat('en', { style: 'percent', maximumSignificantDigits: 2 }).format;
-  const age = (Date.now() - Date.parse(d.now.pulled)) / 36e5;
-  const list = [
-    ['Servers answering', `${s.up.servers}`, s.up.servers < 2],
-    ['Half the answers took less than', `${s.up.p50} ms`, false],
-    ['95% took less than', `${s.up.p95} ms, usually ${s.up.p95week} ms`, s.up.p95 > 1000 && s.up.p95 > 2 * s.up.p95week],
-    ['Server errors', `${fine(s.up.errors)}, usually ${fine(s.up.errorsWeek)}`, s.up.errors > 0.005 && s.up.errors > 3 * s.up.errorsWeek],
-    ['Answered fine or redirected', share(s.up.ok), s.up.ok < 0.9],
-    ['Last count', age < 1 ? 'on time' : `${Math.floor(age)} h ago`, age > 3],
-  ];
-  const offs = list.filter((c) => c[2]).length;
+  const end = Date.parse(d.now.through), H = 36e5;
+  const recent = d.hours.filter((h) => h.t >= end - 24 * H && h.t < end), before = d.hours.filter((h) => h.t >= end - 192 * H && h.t < end - 24 * H);
+  const age = (Date.now() - Date.parse(d.now.pulled)) / H;
+  const rows = CHECKS.map(([label, read, f, limit, times, low, rule]) => {
+    const v = read(recent), usual = read(before);
+    // Past its usual level; with no usual to compare, the limit alone decides.
+    const past = low ? usual != null && v < usual * times : usual == null || v > usual * times;
+    return [label, v == null ? 'none' : f(v), usual == null ? '' : `usual ${f(usual)}`, v != null && (low ? v < limit || past : v > limit && past), rule];
+  });
+  const serving = d.now.tunnels.filter((t) => t.public);
+  rows.unshift(['Servers behind Bitview', `${s.up.servers} healthy`, '', s.up.servers < 2 || serving.some((t) => t.status !== 'healthy'), 'Off below two, or when one is unhealthy']);
+  rows.push(['This page', age < 1 ? 'On time' : `${Math.floor(age)} h old`, `pulled hourly, last at ${fmt.clock(new Date(d.now.pulled))} UTC`, age > 3, 'Off when the last pull is over 3 hours old']);
+  const off = rows.filter((r) => r[3]).length;
   return {
-    title: offs ? `${offs} thing${offs > 1 ? 's' : ''} to look at` : `Up, and half the answers in under ${s.up.p50} ms`,
-    sub: `The last 24 hours to ${fmt.clock(new Date(d.now.through))} UTC (${compact(s.up.requests)} requests), against the 7 days before. Times are how long Bitview's servers took on the requests Cloudflare passed on.`,
-    html: list.map(([l, v, off]) => `<div class="${off ? 'off' : ''}"><span>${l}</span><span>${v}</span></div>`).join(''),
+    off,
+    title: off ? `${off} thing${off > 1 ? 's' : ''} to look at` : 'All fine',
+    sub: `The last 24 hours to ${fmt.clock(new Date(d.now.through))} UTC against the 7 days before, for the three public hosts.`,
+    html: rows.map(([label, v, usual, isOff, rule]) => `<div class="${isOff ? 'off' : ''}"><span>${label}<small>${rule}</small></span><span>${v}${usual ? `<small>${usual}</small>` : ''}</span></div>`).join(''),
   };
 }
 

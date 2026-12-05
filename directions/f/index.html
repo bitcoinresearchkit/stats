@@ -7,52 +7,68 @@
 <meta name="description" content="How much Bitview is used, by whom and for what, counted from Cloudflare's records without tracking anyone, with its history.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,700&family=Funnel+Sans:wght@400..700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abhaya+Libre:wght@800&family=Funnel+Sans:wght@400..700&display=swap">
 <style>
 :root {
   color-scheme: light;
   --ground: oklch(98.6% 0.003 264);
   --ink: oklch(20% 0.02 265);
   --soft: oklch(20% 0.02 265 / 0.66);
-  --faint: oklch(20% 0.02 265 / 0.07);
   --line: oklch(20% 0.02 265 / 0.12);
-  /* The three things requests do, one hue each: the API, pages, AI agents. */
-  --api: oklch(47% 0.2 264);
-  --page: oklch(66% 0.19 46);
-  --ai: oklch(56% 0.25 350);
-  --off: oklch(55% 0.21 27);
-  --display: Newsreader, Georgia, serif;
-  /* One square size for every count drawn in squares: the field's, set by its columns across main. */
+  /* The three things requests do: the API in the orange of Bitview's own mark (most of what it serves), pages in
+     ink, AI agents in the one cool hue. */
+  --api: oklch(64.34% 0.191 44.41);
+  --page: oklch(30% 0.035 265);
+  --ai: oklch(57% 0.12 205);
+  --ok: oklch(58% 0.14 150);
+  --off: oklch(52% 0.2 25);
+  --display: "Abhaya Libre", Georgia, serif;
+  /* Squares per row in the hero, the same for every band so they line up. */
   --cols: 28;
-  --sq: calc((100cqi - (var(--cols) - 1) * 2px) / var(--cols));
 }
 * { box-sizing: border-box; }
 .loading main { visibility: hidden; }
+[hidden] { display: none !important; }
 html, body { margin: 0; background: var(--ground); color: var(--ink); overflow-x: clip; }
 body { font: 15px/1.5 "Funnel Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 main { container-type: inline-size; max-width: 1180px; margin: 0 auto; padding: max(12px, env(safe-area-inset-top)) 16px 96px; }
 header { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; color: var(--soft); padding-bottom: 14px; }
 header a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: -12px 0; text-decoration: none; font-weight: 600; color: var(--ink); }
-h1, h2 { font-family: var(--display); font-weight: 700; font-optical-sizing: auto; margin: 0; text-wrap: balance; letter-spacing: 0; }
-h1 { font-size: clamp(36px, 9.6vw, 64px); line-height: 1.02; }
+/* The status: one line that opens to the checks. */
+#status { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: -12px -8px; padding: 0 8px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--ink); cursor: pointer; }
+#status::before { content: ""; width: 9px; height: 9px; border-radius: 2px; background: var(--ok); }
+#status.off::before { background: var(--off); }
+#status::after { content: ""; width: 6px; height: 6px; margin: -3px 2px 0 2px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform 150ms ease-out; }
+#status[aria-expanded="true"]::after { transform: translateY(3px) rotate(-135deg); }
+#status:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#checks { margin: 0 0 32px; padding: 4px 0 0; }
+#checks > p { font-size: 13px; color: var(--soft); margin: 0 0 8px; }
+h1, h2 { font-family: var(--display); font-weight: 800; font-optical-sizing: auto; margin: 0; text-wrap: balance; letter-spacing: 0; }
+h1 { font-size: clamp(36px, 9.6vw, 60px); line-height: 1.02; }
 h2 { font-size: clamp(27px, 7vw, 40px); line-height: 1.08; margin-bottom: 8px; }
 h3 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
 p { text-wrap: pretty; }
 .sub { color: var(--soft); margin: 0 0 16px; max-width: 36em; }
+.change { font-size: 17px; margin: 12px 0 0; max-width: 30em; } .change b { font-weight: 600; }
+.promise { color: var(--soft); margin: 6px 0 0; max-width: 34em; }
+.hero figure { margin-top: 28px; }
 .note { font-size: 13px; color: var(--soft); margin: 12px 0 0; max-width: 36em; text-wrap: pretty; }
 section { margin-top: 88px; }
 .num { font-variant-numeric: tabular-nums; }
 
-/* The three levels: swatch, what, how many, what share. */
-.key { list-style: none; margin: 16px 0 14px; padding: 0; display: grid; gap: 2px; font-size: 16px; }
-.key li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 4.4em; gap: 10px; align-items: center; }
-.key li::before { content: ""; width: 12px; height: 12px; border-radius: 2px; background: var(--c); }
-.key b { font-weight: 600; text-align: right; }
-.key span { color: var(--soft); text-align: right; }
+/* The three kinds, one line: swatch, what, how many. */
+.key { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 14px; }
+.key li { display: flex; align-items: center; gap: 6px; }
+.key li::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--c); }
+.key b { font-weight: 600; } .key span { color: var(--soft); }
 
-/* The signature: one square for every 10,000 requests, rounded to whole squares. */
-.field { display: grid; grid-template-columns: repeat(var(--cols), var(--sq)); gap: 2px; }
-.field i { aspect-ratio: 1; border-radius: 2px; background: var(--c); }
+/* The signature: the day's requests as squares of 10,000, one band for each thing they asked, biggest first. */
+.stairs { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 10px; }
+.stairs p { display: grid; grid-template-columns: minmax(0, 1fr) auto 4.4em; gap: 12px; margin: 0 0 4px; font-size: 14px; line-height: 1.3; }
+.stairs p span:last-child { color: var(--soft); text-align: right; }
+.stairs b { font-weight: 600; text-align: right; }
+.stairs div { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 2px; }
+.stairs i { aspect-ratio: 1; border-radius: 1.5px; background: var(--c); }
 
 /* Ranked lists: a thin bar under each row as long as its count against the first, never behind the words. */
 .rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
@@ -61,10 +77,8 @@ section { margin-top: 88px; }
 .rank li span:first-child { min-width: 0; }
 .rank li span:not(:first-child) { text-align: right; }
 .rank li span:last-child { color: var(--soft); }
-.rank-head { font-size: 13px; color: var(--soft); margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
-.rank-head::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--api); }
 
-/* History charts: one per figure, its scope written on it; days before Oct 31 shaded where the line crosses that change. */
+/* History charts: one per figure, with a quiet dotted mark where the counts change scope (Oct 31). */
 .plot { position: relative; margin-top: 8px; }
 .plot .area { position: relative; height: var(--h, 120px); }
 .plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -74,8 +88,6 @@ section { margin-top: 88px; }
 .plot .x span:last-child { transform: translateX(-100%); }
 .plot .tag { position: absolute; margin-top: -5px; padding: 0 3px; border-radius: 2px; font-size: 12px; line-height: 1.25; white-space: nowrap; color: var(--ink); background: var(--ground); }
 .plot .tag b { font-weight: 600; }
-.plot .scope { position: absolute; top: -18px; font-size: 12px; color: var(--soft); white-space: nowrap; }
-.plot .scope + .scope { right: 0; }
 .multi { display: grid; gap: 18px; margin-top: 18px; }
 .multi h3 { display: flex; justify-content: space-between; gap: 12px; margin: 0; }
 .multi h3 span { font-weight: 400; color: var(--soft); }
@@ -88,9 +100,10 @@ section { margin-top: 88px; }
 .spark .plot { margin: 0; }
 
 .checks { display: grid; }
-.checks div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
-.checks span:last-child { color: var(--soft); text-align: right; }
-.checks .off span { color: var(--off); font-weight: 600; }
+.checks div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.checks span:last-child { text-align: right; }
+.checks small { display: block; font-size: 12px; color: var(--soft); }
+.checks .off span:first-child { color: var(--off); font-weight: 600; }
 
 /* Every other count, compact: each breakdown a heading and one wrapped line of its biggest values. */
 .tally { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px 40px; }
@@ -117,47 +130,38 @@ footer { margin-top: 64px; padding-top: 16px; border-top: 1px solid var(--line);
 figure { margin: 0; }
 
 @media (min-width: 900px) {
-  :root { --cols: 22; --sq: calc(((100cqi - 64px) / 2 - (var(--cols) - 1) * 2px) / var(--cols)); }
-  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'title plate' 'key plate' 'detail plate'; grid-template-rows: auto auto 1fr; gap: 0 64px; padding-top: 24px; }
-  .hero h1 { grid-area: title; } .hero .key { grid-area: key; margin-top: 24px; } .hero .plate { grid-area: plate; }
-  .hero .detail { grid-area: detail; margin-top: 20px; }
+  /* The bands become rows of one table: what, its squares, how many, what share. */
+  :root { --cols: 40; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 64px; padding-top: 24px; }
+  .hero > :not(h1, .lede) { grid-column: 1 / -1; } .hero .lede { grid-column: 2; grid-row: 1; align-self: end; }
+  .hero figure { margin-top: 40px; } .hero .plot .area { height: 300px; }
+  .stairs { gap: 6px; margin-top: 18px; }
+  .stairs li { display: grid; grid-template-columns: 16em minmax(0, 1fr) 5em 4.4em; column-gap: 16px; align-items: start; }
+  .stairs p { display: contents; }
+  .stairs li > *, .stairs p > * { grid-row: 1; }
+  .stairs p span:first-child { grid-column: 1; } .stairs div { grid-column: 2; margin-top: 3px; } .stairs b { grid-column: 3; } .stairs p span:last-child { grid-column: 4; }
   .pair { grid-template-columns: 1fr 1fr; gap: 64px; }
   .multi.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
   .checks { grid-template-columns: 1fr 1fr; column-gap: 48px; }
   .held div { grid-template-columns: 0.4fr 1fr; }
   .methods { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; }
-  .lead { display: grid; grid-template-columns: minmax(0, 0.42fr) minmax(0, 1fr); gap: 48px; align-items: end; }
-  .lead .plot .area { height: 260px; }
 }
-@media (max-width: 899px) { .hero .detail { margin-top: 28px; } }
+@media (min-width: 1200px) { :root { --cols: 56; } }
 </style>
 </head>
 <body>
 <main>
-  <header><a href="https://bitview.space"><img src="https://bitview.space/assets/favicon/favicon.svg" alt="" width="17" height="20">Bitview</a><span id="fresh"></span></header>
+  <header><a href="https://bitview.space"><img src="https://bitview.space/assets/favicon/favicon.svg" alt="" width="17" height="20">Bitview</a><button id="status" type="button" aria-expanded="false" aria-controls="checks"></button></header>
+  <div class="checks num" id="checks" hidden></div>
   <div class="hero">
-    <h1 id="title"></h1>
-    <ul class="key num" id="key"></ul>
-    <figure class="plate">
-      <div class="field" id="field" role="img"></div>
-      <figcaption class="note" id="unit"></figcaption>
-    </figure>
-    <div class="detail">
-      <p class="rank-head" id="apihead"></p>
-      <ul class="rank num" id="api"></ul>
+    <h1 id="grow"></h1>
+    <div class="lede">
+      <p class="change num" id="growlede"></p>
+      <p class="promise">Only counts: never your IP address, your full user agent, your network or what you looked up.</p>
     </div>
-  </div>
-
-  <section aria-labelledby="grow">
-    <div class="lead">
-      <div>
-        <h2 id="grow"></h2>
-        <p class="sub" id="growsub"></p>
-      </div>
-      <figure id="ips"></figure>
-    </div>
+    <figure id="ips"></figure>
     <p class="since" id="ipsince"></p>
-  </section>
+  </div>
 
   <section aria-labelledby="year">
     <h2 id="year"></h2>
@@ -169,7 +173,9 @@ figure { margin: 0; }
   <section aria-labelledby="uses">
     <h2 id="uses"></h2>
     <p class="sub" id="usessub"></p>
-    <div class="multi three" id="kinds"></div>
+    <ul class="key num" id="key"></ul>
+    <ol class="stairs num" id="stairs"></ol>
+    <div class="multi three" id="kinds" style="margin-top:40px"></div>
     <p class="since" id="usessince"></p>
   </section>
 
@@ -193,13 +199,12 @@ figure { margin: 0; }
   <section aria-labelledby="up">
     <h2 id="up"></h2>
     <p class="sub" id="upsub"></p>
-    <div class="checks num" id="checks"></div>
-    <figure id="speed" style="margin-top:32px"></figure>
+    <figure id="speed"></figure>
     <p class="since" id="speedsince"></p>
   </section>
 
   <section aria-labelledby="rest">
-    <h2 id="rest">Everything else we count</h2>
+    <h2 id="rest"></h2>
     <p class="sub" id="restsub"></p>
     <div class="tally num" id="all"></div>
   </section>
@@ -224,12 +229,27 @@ import { count, share, checks, tally, method, CHECK, head } from '../r4.js';
 const d = await load(99);
 const s = stats(d);
 const $ = (id) => document.getElementById(id);
-const day = (iso) => fmt.day(new Date(iso));
+const day = (iso) => fmt.day(new Date(iso)).replace(' ', '\u00a0');
 const whole = fmt.whole;
 const short = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format;
 // From this day pull.py counts only the public hosts; before it, the daily rollups count the whole zone (pull.py, header).
 const PUBLIC_FROM = d.days.find((x) => x.hosts)?.date;
-$('fresh').textContent = `Updated hourly, last at ${fmt.clock(new Date(d.now.through))} UTC`;
+
+/** Glues each short word and number to the next word, and the last two words together, so no heading line ends on
+ * "a" or "as" and none is one word alone. */
+const glue = (text) => text.replace(/(?<=(?:^|\s)(?:a|an|the|of|to|in|on|at|by|as|for|and|or|than|from|[\d.,%×]+))\s/gi, '\u00a0').replace(/\s(?=\S+$)/, '\u00a0');
+const heading = (id, text) => { $(id).textContent = glue(text); };
+
+// The status line: closed until asked, and never opened by the page itself.
+const up = checks(s, d);
+$('status').textContent = up.title;
+$('status').classList.toggle('off', up.off > 0);
+$('checks').innerHTML = `<p>${up.sub}</p>${up.html}`;
+$('status').addEventListener('click', () => {
+  const open = $('status').getAttribute('aria-expanded') !== 'true';
+  $('status').setAttribute('aria-expanded', String(open));
+  $('checks').hidden = !open;
+});
 
 /** A ranked list: [label, count, colour?] rows, each with a bar under it as long as its count against the first. */
 function rank(rows, total) {
@@ -239,7 +259,7 @@ function rank(rows, total) {
 
 /**
  * One history chart as HTML: columns and lines over equal slots (days, hours or months), its largest value written at
- * the top, and the slots before the public-hosts change shaded and labelled when the chart crosses it.
+ * the top, and a quiet dotted mark at the public-hosts change when the chart crosses it.
  * @param {{n: number, bars?: {v: number[], c: string}, lines?: {v: (number | null)[], c: string, w?: number}[],
  *   max?: number, h?: number, fmtMax?: (v: number) => string, ticks?: [number, string][], scope?: number,
  *   tags?: {i: number, v: number, html: string, side?: 'left' | 'right'}[], label: string, maxText?: string}} o
@@ -247,7 +267,7 @@ function rank(rows, total) {
 function plot(o) {
   const all = [...(o.bars?.v ?? []), ...(o.lines ?? []).flatMap((l) => l.v)].filter((v) => v != null);
   const max = o.max ?? Math.max(...all), y = (v) => 100 - (v / max) * 100;
-  const shade = o.scope > 0 ? `<rect x="0" y="0" width="${o.scope}" height="100" fill="var(--faint)"/><line x1="${o.scope}" x2="${o.scope}" y1="0" y2="100" stroke="var(--soft)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` : '';
+  const mark = o.scope > 0 ? `<line x1="${o.scope}" x2="${o.scope}" y1="0" y2="100" stroke="var(--soft)" stroke-opacity="0.5" stroke-dasharray="1 3" vector-effect="non-scaling-stroke"/>` : '';
   const bars = o.bars ? o.bars.v.map((v, i) => (v ? `<rect x="${i + 0.12}" y="${y(v)}" width="0.76" height="${100 - y(v)}"/>` : '')).join('') : '';
   const lines = (o.lines ?? []).map((l) => {
     let p = '', on = false;
@@ -255,29 +275,11 @@ function plot(o) {
     return `<path d="${p}" fill="none" stroke="${l.c}" stroke-width="${l.w ?? 2}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
   }).join('');
   const pct = (i) => `${((i + 0.5) / o.n) * 100}%`;
-  const scopeTags = o.scope > 0 ? `<span class="scope" style="left:0">Whole zone</span><span class="scope">Public hosts from ${day(PUBLIC_FROM)}</span>` : '';
   const tags = (o.tags ?? []).map((t) => `<span class="tag" style="left:${pct(t.i)};top:${y(t.v)}%;transform:translate(${t.side === 'left' ? 'calc(-100% - 6px)' : '6px'}, -100%)">${t.html}</span>`).join('');
-  return `<div class="plot num" style="--h:${o.h ?? 120}px;${o.scope > 0 && !o.quiet ? 'margin-top:26px' : ''}"><div class="area">${o.quiet ? '' : scopeTags}<svg viewBox="0 0 ${o.n} 100" preserveAspectRatio="none" role="img" aria-label="${o.label}">${shade}<g fill="${o.bars?.c ?? 'none'}">${bars}</g>${lines}<line x1="0" x2="${o.n}" y1="100" y2="100" stroke="var(--line)" vector-effect="non-scaling-stroke"/></svg>${o.fmtMax && o.maxText !== '' ? `<span class="max">${o.maxText ?? o.fmtMax(max)}</span>` : ''}${tags}</div><div class="x">${(o.ticks ?? []).map(([i, t]) => `<span style="left:${(i / o.n) * 100}%">${t}</span>`).join('')}</div></div>`;
+  return `<div class="plot num" style="--h:${o.h ?? 120}px"><div class="area"><svg viewBox="0 0 ${o.n} 100" preserveAspectRatio="none" role="img" aria-label="${o.label}">${mark}<g fill="${o.bars?.c ?? 'none'}">${bars}</g>${lines}<line x1="0" x2="${o.n}" y1="100" y2="100" stroke="var(--line)" vector-effect="non-scaling-stroke"/></svg>${o.fmtMax && o.maxText !== '' ? `<span class="max">${o.maxText ?? o.fmtMax(max)}</span>` : ''}${tags}</div><div class="x">${(o.ticks ?? []).map(([i, t]) => `<span style="left:${(i / o.n) * 100}%">${t}</span>`).join('')}</div></div>`;
 }
 /** The slot where the public-hosts count starts, or 0 when the slots are all on one side of it. */
 const scopeAt = (dates) => { const i = dates.findIndex((x) => x >= PUBLIC_FROM); return i > 0 ? i : 0; };
-
-// ---------------------------------------------------------------- the last full day, in squares
-const today = uses([s.day]);
-const all = today.reduce((a, u) => a + u.n, 0);
-const UNIT = 10000;
-const LEVELS = [['API', 'API calls', 'var(--api)'], ['Pages', 'Pages opened', 'var(--page)'], ['MCP', 'AI agents, over MCP', 'var(--ai)']];
-const level = Object.fromEntries(LEVELS.map(([k]) => [k, today.filter((u) => u.kind === k).reduce((a, u) => a + u.n, 0)]));
-$('title').textContent = `${count(s.day.requests).replace('M', ' million')} requests on ${day(s.day.date)}`;
-$('key').innerHTML = LEVELS.map(([k, label, c]) => `<li style="--c:${c}">${label}<b>${count(level[k])}</b><span>${share(level[k] / all)}</span></li>`).join('');
-// Whole squares only: each level rounded, at least one when it has any requests.
-const squares = (n, c) => `<i style="--c:${c}"></i>`.repeat(Math.max(n > 0 ? 1 : 0, Math.round(n / UNIT)));
-$('field').innerHTML = LEVELS.map(([k, , c]) => squares(level[k], c)).join('');
-$('field').setAttribute('aria-label', `${count(all)} requests as squares of ${whole(UNIT)}: ${LEVELS.map(([k, label]) => `${label} ${count(level[k])}`).join(', ')}`);
-$('unit').textContent = `One square for every ${whole(UNIT)} requests, rounded. ${day(s.day.date)}, the last full day: Cloudflare's estimate for bitview.space, mcp.bitview.space and stats.bitview.space, from a 1-in-${s.day.sampleInterval} sample.`;
-const api = today.filter((u) => u.kind === 'API');
-$('apihead').textContent = `The API's ${count(level.API)} calls, by what they asked for`;
-$('api').innerHTML = rank(api.map((u) => [u.use, u.n, 'var(--api)']), level.API);
 
 // ---------------------------------------------------------------- history, led by the one line that is whole zone every day
 const year = d.full;
@@ -291,10 +293,13 @@ const steps = yd.map((x) => medianOf[x.slice(0, 7)] ?? null);
 const rises = s.months.slice(1).map((m, i) => ({ m, r: m.uniques / s.months[i].uniques })).sort((a, b) => b.r - a.r).slice(0, 2);
 const peak = s.peak, pi = yd.indexOf(peak.date);
 const tag = (month) => yd.findIndex((x) => x.startsWith(month));
-$('grow').textContent = `${Math.round(s.growth)} times as many IP addresses a day as a year ago`;
-$('growsub').textContent = `Distinct IP addresses a day, ${whole(s.first.uniques)} on a typical day of ${fmt.month(s.first.month)} and ${whole(s.last.uniques)} in ${fmt.month(s.last.month)} (monthly medians, the line). The whole bitview.space zone, exact counts, never kept; one person can use several and many can share one.`;
+// The one line that counts the same thing, the whole zone exactly, every day of the year: it leads.
+heading('grow', `${Math.round(s.growth)} times as many IP addresses a day as a year ago`);
+const week = year.slice(-8, -1).map((x) => x.uniques).sort((a, b) => a - b)[3];
+const vsWeek = Math.round((s.day.uniques / week - 1) * 100);
+$('growlede').innerHTML = `<b>${whole(s.day.uniques)}</b> on ${day(s.day.date)}, the last full day, ${vsWeek ? `${Math.abs(vsWeek)}% ${vsWeek > 0 ? 'more' : 'fewer'} than` : 'as many as'} a typical day of the week before. A year ago a typical day had ${whole(s.first.uniques)}.`;
 $('ips').innerHTML = plot({
-  n: yd.length, h: 200, label: 'Distinct IP addresses a day over the year',
+  n: yd.length, h: 220, label: 'Distinct IP addresses a day over the year',
   bars: { v: year.map((x) => x.uniques), c: 'oklch(20% 0.02 265 / 0.22)' },
   lines: [{ v: steps, c: 'var(--ink)', w: 2.5 }],
   fmtMax: whole, maxText: '',
@@ -305,44 +310,55 @@ $('ips').innerHTML = plot({
     { i: yd.length - 1, v: s.last.uniques, html: `<b>${whole(s.last.uniques)}</b>`, side: 'left' },
   ],
 });
-$('ipsince').textContent = `Every day from ${short(new Date(yd[0]))}, as far back as Cloudflare's daily counts reached when this page began; each new day is added and none is dropped. ${whole(s.day.uniques)} on ${day(s.day.date)}.`;
+$('ipsince').textContent = `Distinct IP addresses a day, the bars; each month's median, the line. Cloudflare's exact count for the whole bitview.space zone, never kept; one person can use several and many can share one. Every day from ${short(new Date(yd[0]))}, as far back as its daily counts reached when this page began; each new day is added and none is dropped.`;
 
 // Requests, page views and data sent over the year: their scope changes on Oct 31, shaded before it.
 const ys = scopeAt(yd);
 const yearMulti = [['requests', 'Requests a day', count], ['pageViews', 'Page views a day', count], ['bytes', 'Data sent a day', fmt.bytes]];
-$('year').textContent = 'Requests, page views and data sent, each day of the year';
-$('yearsub').textContent = `Each day of the year, on its own scale. From ${day(PUBLIC_FROM)} the counts cover only the three public hosts; before it, Cloudflare's daily rollups cover the whole zone, development hosts included (on ${day(CHECK.date)} the host filter removed ${((1 - CHECK.page / CHECK.sampledZone) * 100).toFixed(1)}%). The shaded days are those.`;
+// The freshest count of requests: the last 24 hours, from the hourly sample of the public hosts.
+const H = 36e5, end = Date.parse(d.now.through);
+const requestsIn = (from, to) => d.hours.filter((h) => h.t >= end - from * H && h.t < end - to * H).reduce((a, h) => a + (h.requests ?? 0), 0);
+const last24 = requestsIn(24, 0), change = Math.round((last24 / requestsIn(48, 24) - 1) * 100);
+const long = new Intl.NumberFormat('en', { notation: 'compact', compactDisplay: 'long', maximumSignificantDigits: 3 }).format;
+heading('year', `${long(last24)} requests in the last 24 hours`);
+$('yearsub').innerHTML = `<b>${change ? `${Math.abs(change)}% ${change > 0 ? 'more' : 'fewer'}` : 'As many as'}</b> than the 24 hours before, by Cloudflare's hourly estimate to ${fmt.clock(new Date(d.now.through))} UTC for the three public hosts. Below, requests, page views and data sent each day of the year, each on its own scale.`;
 $('yearplots').innerHTML = yearMulti.map(([f, t, fm]) => {
   const v = year.map((x) => x[f] ?? 0), m = Math.max(...v), at = v.indexOf(m);
   return `<figure><h3>${t}<span>most ${fm(m)}, ${day(yd[at])}</span></h3>${plot({ n: yd.length, h: 88, label: `${t} over the year`, bars: { v, c: 'var(--ink)' }, scope: ys, ticks: [[0, monthName(new Date(yd[0]))], [yd.length, day(yd.at(-1))]] })}</figure>`;
 }).join('');
-$('yearsince').textContent = `Totals for the last 30 days, all on the public hosts: ${count(s.totals.requests)} requests, ${count(s.totals.pageViews)} page views, ${fmt.bytes(s.totals.bytes)} sent, ${share(s.totals.cached)} of it from cache.`;
+$('yearsince').textContent = `The dotted mark is ${day(PUBLIC_FROM)}: from then the counts cover only the three public hosts; before it, the whole zone, development hosts included (on ${day(CHECK.date)} they were ${((1 - CHECK.page / CHECK.sampledZone) * 100).toFixed(1)}% of it). The last 30 days: ${count(s.totals.requests)} requests, ${count(s.totals.pageViews)} page views, ${fmt.bytes(s.totals.bytes)} sent, ${share(s.totals.cached)} of it from cache.`;
 
 // ---------------------------------------------------------------- what it's used for, each day since routes were first counted
 const routed = d.full.filter((x) => x.routes);
 const rd = routed.map((x) => x.date), rs = scopeAt(rd);
 const perKind = (k) => routed.map((x) => Object.values(x.routes.counts[k] ?? {}).reduce((a, [n]) => a + n, 0));
-$('uses').textContent = `${Math.round((s.kinds.API / s.routedAll) * 100)}% of requests are API calls`;
-$('usessub').textContent = `The 30 days to ${day(s.window.to)}: ${count(s.kinds.API)} API calls, ${count(s.kinds.Pages)} pages and ${count(s.kinds.MCP)} calls from AI agents over MCP; ${share(s.uses[0].n / s.routedAll)} of all requests looked up an address. Each day below on its own scale, so the small kinds show.`;
-$('kinds').innerHTML = LEVELS.map(([k, label, c]) => {
+// What it's used for, in the page's squares: the 30 days' requests, one band for each thing asked, biggest first.
+const UNIT = 100000;
+const KINDS = { API: ['API calls', 'var(--api)'], Pages: ['Pages opened', 'var(--page)'], MCP: ['AI agents, over MCP', 'var(--ai)'] };
+heading('uses', `${Math.round((s.uses[0].n / s.routedAll) * 100)}% of all requests ${s.uses[0].use.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`);
+$('usessub').textContent = `The ${count(s.routedAll)} requests of the 30 days to ${day(s.window.to)}, one square for every ${whole(UNIT)}, rounded; shares are of all of them.`;
+$('key').innerHTML = Object.entries(KINDS).map(([k, [label, c]]) => `<li style="--c:${c}">${label}<b>${count(s.kinds[k])}</b><span>${share(s.kinds[k] / s.routedAll)}</span></li>`).join('');
+$('stairs').setAttribute('aria-label', `The 30 days' requests by what they asked for, one square for every ${whole(UNIT)}`);
+$('stairs').innerHTML = s.uses.map((u) => `<li style="--c:${KINDS[u.kind][1]}"><p><span>${u.use}</span><b>${count(u.n)}</b><span>${share(u.n / s.routedAll)}</span></p><div aria-hidden="true">${'<i></i>'.repeat(Math.max(1, Math.round(u.n / UNIT)))}</div></li>`).join('');
+$('kinds').innerHTML = Object.entries(KINDS).map(([k, [label, c]]) => {
   const v = perKind(k), m = Math.max(...v);
   return `<figure><h3>${label}<span>most ${count(m)}, ${day(rd[v.indexOf(m)])}</span></h3>${plot({ n: rd.length, h: 88, label: `${label} a day`, bars: { v, c }, scope: rs, ticks: [[0, day(rd[0])], [rd.length, day(rd.at(-1))]] })}</figure>`;
 }).join('');
-$('usessince').textContent = `From ${day(rd[0])}, when this page began counting routes; it grows by a day each day.`;
+$('usessince').textContent = `Each kind a day from ${day(rd[0])}, when this page began counting routes, on its own scale so the small kinds show; it grows by a day each day.`;
 
 // ---------------------------------------------------------------- who and where
 const crawl = s.bots.ai[0][1];
 const botDays = routed.map((x) => x.bots?.counts ?? {});
-$('who').textContent = `AI crawlers outread search engines ${(crawl / s.bots.search).toFixed(1)} to 1`;
+heading('who', `AI crawlers outread search engines ${(crawl / s.bots.search).toFixed(1)} to 1`);
 $('whosub').textContent = `Over the 30 days to ${day(s.window.to)}: ${share(crawl / s.bots.all)} of all requests against ${share(s.bots.search / s.bots.all)}. On ${day(s.day.date)} alone they were about even. Cloudflare verifies ${share(s.bots.verified / s.bots.all)} of requests as known bots, by kind below.`;
 const ai = botDays.map((b) => b['AI Crawler'] ?? 0), se = botDays.map((b) => b['Search Engine Crawler'] ?? 0);
 $('botplot').innerHTML = plot({ n: rd.length, h: 150, label: 'AI crawlers and search engines a day', lines: [{ v: se, c: 'var(--ink)' }, { v: ai, c: 'var(--ai)', w: 2.5 }], scope: rs, fmtMax: count, ticks: [[0, day(rd[0])], [rd.length, day(rd.at(-1))]] })
-  + `<p class="legend"><span style="--c:var(--ai)">AI crawlers</span><span style="--c:var(--ink)">Search engines</span></p><p class="since">Requests a day from ${day(rd[0])}, when bots were first counted. The whole zone's crawlers before ${day(PUBLIC_FROM)} include those reading the development hosts.</p>`;
+  + `<p class="legend"><span style="--c:var(--ai)">AI crawlers</span><span style="--c:var(--ink)">Search engines</span></p><p class="since">Requests a day from ${day(rd[0])}, when bots were first counted. Before the mark at ${day(PUBLIC_FROM)} the count includes crawlers reading the development hosts.</p>`;
 $('bots').innerHTML = rank(head(s.bots.list, 7).map(([k, v]) => [k, v, k.startsWith('AI') ? 'var(--ai)' : '']), s.bots.all);
 $('mcp').textContent = `AI agents also called Bitview's MCP server ${count(s.kinds.MCP)} times in those 30 days, ${share(s.kinds.MCP / s.routedAll)} of requests, counted by protocol rather than by Cloudflare's bot list.`;
 const cAll = s.countries.reduce((a, [, v]) => a + v, 0);
 const first = country(s.countries[0][0]);
-$('where').textContent = `${Math.round((s.countries[0][1] / cAll) * 100)}% from ${/^United|Netherlands/.test(first) ? 'the ' : ''}${first}`;
+heading('where', `${Math.round((s.countries[0][1] / cAll) * 100)}% from ${/^United|Netherlands/.test(first) ? 'the ' : ''}${first}`);
 $('wheresub').textContent = `Requests by the country Cloudflare places the IP address in, ${s.countries.length} in all, the same 30 days. Below, each top country's share month by month.`;
 $('countries').innerHTML = rank(head(s.countries, 7).map(([k, v]) => [/^\d+ more$/.test(k) ? k : country(k), v]), cAll);
 // Each top country's share of a month's requests, month by month over the year.
@@ -351,25 +367,26 @@ const monthTotals = months.map((m) => { const c = {}; let t = 0; for (const x of
 const ms = months.findIndex((m) => m >= PUBLIC_FROM.slice(0, 7)) + (PUBLIC_FROM.endsWith('-01') ? 0 : 1);
 const top5 = s.countries.slice(0, 5).map(([k]) => [k, monthTotals.map(({ c, t }) => (t ? (c[k] ?? 0) / t : null))]);
 const sparkMax = Math.ceil(Math.max(...top5.flatMap(([, v]) => v.filter((x) => x != null))) * 10) / 10;
-$('spark').innerHTML = top5.map(([k, v]) => `<li><span>${country(k)}</span>${plot({ n: months.length, h: 30, max: sparkMax, label: `${country(k)}'s share by month`, lines: [{ v, c: 'var(--ink)', w: 1.75 }], scope: ms, quiet: true })}<b>${share(v.at(-1))}</b></li>`).join('');
-$('wheresince').textContent = `Monthly shares from ${fmt.month(months[0])} to ${fmt.month(months.at(-1))} (this month so far), all on one scale up to ${Math.round(sparkMax * 100)}%. Shaded: the whole zone, before ${day(PUBLIC_FROM)}; the public hosts after.`;
+$('spark').innerHTML = top5.map(([k, v]) => `<li><span>${country(k)}</span>${plot({ n: months.length, h: 30, max: sparkMax, label: `${country(k)}'s share by month`, lines: [{ v, c: 'var(--ink)', w: 1.75 }], scope: ms })}<b>${share(v.at(-1))}</b></li>`).join('');
+$('wheresince').textContent = `Monthly shares from ${fmt.month(months[0])} to ${fmt.month(months.at(-1))} (this month so far), all on one scale up to ${Math.round(sparkMax * 100)}%.`;
 
 // ---------------------------------------------------------------- up and fast
-const up = checks(s, d);
-$('up').textContent = up.title; $('upsub').textContent = up.sub; $('checks').innerHTML = up.html;
+heading('up', `Half the answers in under ${s.up.p50} ms`);
+$('upsub').textContent = `How long Bitview's servers took on the requests Cloudflare passed on, in the last 24 hours; 95% in under ${s.up.p95} ms. The checks behind “${up.title}” open from the top of the page.`;
 const hours = d.hours.filter((h) => h.origin);
 const hd = hours.map((h) => new Date(h.t).toISOString()), hs = scopeAt(hd);
-$('speed').innerHTML = `<h3>How long the servers took, each hour</h3>` + plot({ n: hours.length, h: 150, label: 'Origin response time each hour, half and 95% of answers', lines: [{ v: hours.map((h) => h.origin.p95 ?? null), c: 'oklch(20% 0.02 265 / 0.45)', w: 1.25 }, { v: hours.map((h) => h.origin.p50 ?? null), c: 'var(--ink)', w: 1.75 }], scope: hs, fmtMax: (v) => `${v} ms`, ticks: [[0, day(hd[0])], [hours.length, day(hd.at(-1))]] })
+$('speed').innerHTML = plot({ n: hours.length, h: 150, label: 'Origin response time each hour, half and 95% of answers', lines: [{ v: hours.map((h) => h.origin.p95 ?? null), c: 'oklch(20% 0.02 265 / 0.45)', w: 1.25 }, { v: hours.map((h) => h.origin.p50 ?? null), c: 'var(--ink)', w: 1.75 }], scope: hs, fmtMax: (v) => `${v} ms`, ticks: [[0, day(hd[0])], [hours.length, day(hd.at(-1))]] })
   + `<p class="legend"><span style="--c:var(--ink)">Half the answers took less than</span><span style="--c:oklch(20% 0.02 265 / 0.45)">95% took less than</span></p>`;
 $('speedsince').textContent = `Every hour from ${day(hd[0])}, when this page began counting hours, on Cloudflare's sample of the requests it passed to Bitview's servers. It grows by an hour each hour.`;
 
 // ---------------------------------------------------------------- everything else, compact
+heading('rest', 'Everything else we count');
 $('restsub').textContent = `Every other breakdown Cloudflare gives for the three public hosts, as shares of the same 30 days. Shares from sampled data are estimates.`;
 $('all').innerHTML = tally(s);
 
 // ---------------------------------------------------------------- how we count
 const n = sieve(d.marks);
-$('how').textContent = `How we count: ${n.published} of ${whole(n.all)} records, as counts`;
+heading('how', `How we count: ${n.published} of ${whole(n.all)} records, as counts`);
 $('howsub').textContent = `One square for each kind of record Cloudflare offers about the requests it answers for Bitview. We publish the ${n.published} filled ones, only as counts per hour or day, and reduce ${n.grouped} more before counting. The outlined ones could single someone out; nothing of ours reads them or the rest.`;
 const ORDER = ['published', 'grouped', 'withheld', 'unread'], cls = { published: 'p', grouped: 'g', withheld: 'w', unread: '' };
 $('sieve').setAttribute('aria-label', `${n.all} kinds of record, one square each`);
