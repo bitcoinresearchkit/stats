@@ -29,6 +29,7 @@ Per UTC day D, "final" meaning D ended over an hour ago:
                                                  each run for the public hosts, 0 when none
   D older than Cloudflare keeps               -> kept as stored, never touched
   run stops midway (error, Mac asleep)        -> each day is saved as soon as it's pulled; the next run commits it
+  origin moved (code landed elsewhere)        -> the data commits are rebased onto it, then pushed
   push fails (offline)                        -> the commit stays local and goes out with the next run's push
   Cloudflare or network error                 -> exit non-zero with the message (launchd's log)
 """
@@ -652,6 +653,10 @@ def main():
     git("add", "data", "README.md")
     if subprocess.run(["git", "-C", str(REPO), "diff", "--cached", "--quiet"]).returncode:
         git("commit", "-q", "-m", f"Data through {stamp(end)}")
+    # Code lands on origin from other checkouts too: the data commits go on top of it, or the push is refused for good.
+    if subprocess.run(["git", "-C", str(REPO), "pull", "-q", "--rebase", "origin", "main"]).returncode:
+        subprocess.run(["git", "-C", str(REPO), "rebase", "--abort"])
+        sys.exit("git pull --rebase failed (above): the data commits stay local, unrebased")
     git("push", "-q", "origin", "HEAD")
     print(f"done through {stamp(end)}")
 
