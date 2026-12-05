@@ -51,7 +51,14 @@ p { text-wrap: pretty; }
 .sub { color: var(--soft); margin: 0 0 16px; max-width: 36em; }
 .change { font-size: 17px; margin: 12px 0 0; max-width: 30em; } .change b { font-weight: 600; }
 .promise { color: var(--soft); margin: 6px 0 0; max-width: 34em; }
-.hero figure { margin-top: 28px; }
+/* The signature, at the top: a typical day of each month as squares of 200 IP addresses, the same squares as below. */
+.months { display: grid; grid-template-columns: repeat(var(--m), minmax(0, 1fr)); gap: 3px; align-items: end; margin-top: 24px; --per: 3; }
+.months div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.months span { display: flex; flex-wrap: wrap-reverse; gap: 2px; }
+.months i { width: calc((100% - (var(--per) - 1) * 2px) / var(--per)); aspect-ratio: 1; border-radius: 1.5px; background: var(--api); }
+.months b { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.months div:last-child b { align-self: flex-end; }
+.months small { font-size: 12px; line-height: 1.25; color: var(--soft); text-align: center; white-space: nowrap; }
 .note { font-size: 13px; color: var(--soft); margin: 12px 0 0; max-width: 32em; text-wrap: pretty; }
 section { margin-top: 88px; }
 .num { font-variant-numeric: tabular-nums; }
@@ -86,8 +93,6 @@ section { margin-top: 88px; }
 .plot .x { position: relative; height: 18px; font-size: 12px; color: var(--soft); }
 .plot .x span { position: absolute; top: 4px; white-space: nowrap; }
 .plot .x span:last-child { transform: translateX(-100%); }
-.plot .tag { position: absolute; margin-top: -5px; padding: 0 3px; border-radius: 2px; font-size: 12px; line-height: 1.25; white-space: nowrap; color: var(--ink); background: var(--ground); }
-.plot .tag b { font-weight: 600; }
 .multi { display: grid; gap: 18px; margin-top: 18px; }
 .multi h3 { display: flex; justify-content: space-between; gap: 12px; margin: 0; }
 .multi h3 span { font-weight: 400; color: var(--soft); }
@@ -134,7 +139,8 @@ figure { margin: 0; }
   :root { --cols: 40; }
   .hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 64px; padding-top: 24px; }
   .hero > :not(h1, .lede) { grid-column: 1 / -1; } .hero .lede { grid-column: 2; grid-row: 1; align-self: end; }
-  .hero figure { margin-top: 40px; } .hero .plot .area { height: 300px; }
+  .months { --per: 4; gap: 10px; margin-top: 40px; }
+  .multi.four { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 48px; }
   .stairs { gap: 6px; margin-top: 18px; }
   .stairs li { display: grid; grid-template-columns: 16em minmax(0, 1fr) 5em 4.4em; column-gap: 16px; align-items: start; }
   .stairs p { display: contents; }
@@ -159,14 +165,14 @@ figure { margin: 0; }
       <p class="change num" id="growlede"></p>
       <p class="promise">Only counts: never your IP address, your full user agent, your network or what you looked up.</p>
     </div>
-    <figure id="ips"></figure>
+    <figure class="months num" id="months" role="img"></figure>
     <p class="since" id="ipsince"></p>
   </div>
 
   <section aria-labelledby="year">
     <h2 id="year"></h2>
     <p class="sub" id="yearsub"></p>
-    <div class="multi three" id="yearplots"></div>
+    <div class="multi four" id="yearplots"></div>
     <p class="since" id="yearsince"></p>
   </section>
 
@@ -261,8 +267,7 @@ function rank(rows, total) {
  * One history chart as HTML: columns and lines over equal slots (days, hours or months), its largest value written at
  * the top, and a quiet dotted mark at the public-hosts change when the chart crosses it.
  * @param {{n: number, bars?: {v: number[], c: string}, lines?: {v: (number | null)[], c: string, w?: number}[],
- *   max?: number, h?: number, fmtMax?: (v: number) => string, ticks?: [number, string][], scope?: number,
- *   tags?: {i: number, v: number, html: string, side?: 'left' | 'right'}[], label: string, maxText?: string}} o
+ *   max?: number, h?: number, fmtMax?: (v: number) => string, ticks?: [number, string][], scope?: number, label: string}} o
  */
 function plot(o) {
   const all = [...(o.bars?.v ?? []), ...(o.lines ?? []).flatMap((l) => l.v)].filter((v) => v != null);
@@ -274,9 +279,7 @@ function plot(o) {
     l.v.forEach((v, i) => { if (v == null) { on = false; return; } p += `${on ? 'L' : 'M'}${i + 0.5} ${y(v).toFixed(2)}`; on = true; });
     return `<path d="${p}" fill="none" stroke="${l.c}" stroke-width="${l.w ?? 2}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
   }).join('');
-  const pct = (i) => `${((i + 0.5) / o.n) * 100}%`;
-  const tags = (o.tags ?? []).map((t) => `<span class="tag" style="left:${pct(t.i)};top:${y(t.v)}%;transform:translate(${t.side === 'left' ? 'calc(-100% - 6px)' : '6px'}, -100%)">${t.html}</span>`).join('');
-  return `<div class="plot num" style="--h:${o.h ?? 120}px"><div class="area"><svg viewBox="0 0 ${o.n} 100" preserveAspectRatio="none" role="img" aria-label="${o.label}">${mark}<g fill="${o.bars?.c ?? 'none'}">${bars}</g>${lines}<line x1="0" x2="${o.n}" y1="100" y2="100" stroke="var(--line)" vector-effect="non-scaling-stroke"/></svg>${o.fmtMax && o.maxText !== '' ? `<span class="max">${o.maxText ?? o.fmtMax(max)}</span>` : ''}${tags}</div><div class="x">${(o.ticks ?? []).map(([i, t]) => `<span style="left:${(i / o.n) * 100}%">${t}</span>`).join('')}</div></div>`;
+  return `<div class="plot num" style="--h:${o.h ?? 120}px"><div class="area"><svg viewBox="0 0 ${o.n} 100" preserveAspectRatio="none" role="img" aria-label="${o.label}">${mark}<g fill="${o.bars?.c ?? 'none'}">${bars}</g>${lines}<line x1="0" x2="${o.n}" y1="100" y2="100" stroke="var(--line)" vector-effect="non-scaling-stroke"/></svg>${o.fmtMax ? `<span class="max">${o.fmtMax(max)}</span>` : ''}</div><div class="x">${(o.ticks ?? []).map(([i, t]) => `<span style="left:${(i / o.n) * 100}%">${t}</span>`).join('')}</div></div>`;
 }
 /** The slot where the public-hosts count starts, or 0 when the slots are all on one side of it. */
 const scopeAt = (dates) => { const i = dates.findIndex((x) => x >= PUBLIC_FROM); return i > 0 ? i : 0; };
@@ -285,48 +288,37 @@ const scopeAt = (dates) => { const i = dates.findIndex((x) => x >= PUBLIC_FROM);
 const year = d.full;
 const yd = year.map((x) => x.date);
 const monthName = new Intl.DateTimeFormat('en', { month: 'short', timeZone: 'UTC' }).format;
-const yearTicks = yd.flatMap((x, i) => (x.endsWith('-01') && ['04', '07', '10'].includes(x.slice(5, 7)) ? [[i, monthName(new Date(x))]] : []));
-// The monthly median a day, as a step over the days of its month.
-const medianOf = Object.fromEntries(s.months.map((m) => [m.month, m.uniques]));
-const steps = yd.map((x) => medianOf[x.slice(0, 7)] ?? null);
-// The two months that rose most against the month before: the jumps.
-const rises = s.months.slice(1).map((m, i) => ({ m, r: m.uniques / s.months[i].uniques })).sort((a, b) => b.r - a.r).slice(0, 2);
-const peak = s.peak, pi = yd.indexOf(peak.date);
-const tag = (month) => yd.findIndex((x) => x.startsWith(month));
 // The one line that counts the same thing, the whole zone exactly, every day of the year: it leads.
 heading('grow', `${Math.round(s.growth)} times as many IP addresses a day as a year ago`);
 const week = year.slice(-8, -1).map((x) => x.uniques).sort((a, b) => a - b)[3];
 const vsWeek = Math.round((s.day.uniques / week - 1) * 100);
-$('growlede').innerHTML = `<b>${whole(s.day.uniques)}</b> on ${day(s.day.date)}, the last full day, ${vsWeek ? `${Math.abs(vsWeek)}% ${vsWeek > 0 ? 'more' : 'fewer'} than` : 'as many as'} a typical day of the week before. A year ago a typical day had ${whole(s.first.uniques)}.`;
-$('ips').innerHTML = plot({
-  n: yd.length, h: 220, label: 'Distinct IP addresses a day over the year',
-  bars: { v: year.map((x) => x.uniques), c: 'oklch(20% 0.02 265 / 0.22)' },
-  lines: [{ v: steps, c: 'var(--ink)', w: 2.5 }],
-  fmtMax: whole, maxText: '',
-  ticks: [[0, short(new Date(yd[0]))], ...yearTicks, [yd.length, day(yd.at(-1))]],
-  tags: [
-    { i: pi, v: peak.uniques, html: `<b>${whole(peak.uniques)}</b> on ${day(peak.date)}`, side: 'left' },
-    ...rises.map(({ m, r }) => ({ i: tag(m.month), v: m.uniques, html: `${monthName(new Date(`${m.month}-15`))}: <b>${r.toFixed(1)}×</b>`, side: 'left' })),
-    { i: yd.length - 1, v: s.last.uniques, html: `<b>${whole(s.last.uniques)}</b>`, side: 'left' },
-  ],
-});
-$('ipsince').textContent = `Distinct IP addresses a day, the bars; each month's median, the line. Cloudflare's exact count for the whole bitview.space zone, never kept; one person can use several and many can share one. Every day from ${short(new Date(yd[0]))}, as far back as its daily counts reached when this page began; each new day is added and none is dropped.`;
+$('growlede').innerHTML = `<b>${whole(s.day.uniques)}</b> on ${day(s.day.date)}, the last full day, ${vsWeek ? `${Math.abs(vsWeek)}% ${vsWeek > 0 ? 'more' : 'fewer'} than` : 'as many as'} a typical day of the week before. `;
+const MONTH_UNIT = 200;
+const narrow = new Intl.DateTimeFormat('en', { month: 'narrow', timeZone: 'UTC' }).format;
+$('months').style.setProperty('--m', s.months.length);
+$('months').setAttribute('aria-label', `A typical day's distinct IP addresses each month, one square for every ${MONTH_UNIT}: ${s.months.map((m) => `${fmt.month(m.month)} ${whole(m.uniques)}`).join(', ')}`);
+$('months').innerHTML = s.months.map((m, i, all) => {
+  const label = i === 0 || i === all.length - 1 ? whole(m.uniques) : '';
+  const year = i === 0 || m.month.endsWith('-01') ? m.month.slice(0, 4) : '\u00a0';
+  return `<div><b>${label}</b><span>${'<i></i>'.repeat(Math.max(1, Math.round(m.uniques / MONTH_UNIT)))}</span><small>${narrow(new Date(`${m.month}-15`))}<br>${year}</small></div>`;
+}).join('');
+$('ipsince').textContent = `One square for every ${MONTH_UNIT} distinct IP addresses on a typical day of the month (its median). Cloudflare's exact count for the whole bitview.space zone, never kept. One person can use several, and many can share one.`;
 
-// Requests, page views and data sent over the year: their scope changes on Oct 31, shaded before it.
+// Each day of the year: IP addresses keep one scope throughout; the rest change on Oct 31, marked.
 const ys = scopeAt(yd);
-const yearMulti = [['requests', 'Requests a day', count], ['pageViews', 'Page views a day', count], ['bytes', 'Data sent a day', fmt.bytes]];
+const yearMulti = [['uniques', 'IP addresses a day', whole, 0], ['requests', 'Requests a day', count, ys], ['pageViews', 'Page views a day', count, ys], ['bytes', 'Data sent a day', fmt.bytes, ys]];
 // The freshest count of requests: the last 24 hours, from the hourly sample of the public hosts.
 const H = 36e5, end = Date.parse(d.now.through);
 const requestsIn = (from, to) => d.hours.filter((h) => h.t >= end - from * H && h.t < end - to * H).reduce((a, h) => a + (h.requests ?? 0), 0);
 const last24 = requestsIn(24, 0), change = Math.round((last24 / requestsIn(48, 24) - 1) * 100);
 const long = new Intl.NumberFormat('en', { notation: 'compact', compactDisplay: 'long', maximumSignificantDigits: 3 }).format;
 heading('year', `${long(last24)} requests in the last 24 hours`);
-$('yearsub').innerHTML = `<b>${change ? `${Math.abs(change)}% ${change > 0 ? 'more' : 'fewer'}` : 'As many as'}</b> than the 24 hours before, by Cloudflare's hourly estimate to ${fmt.clock(new Date(d.now.through))} UTC for the three public hosts. Below, requests, page views and data sent each day of the year, each on its own scale.`;
-$('yearplots').innerHTML = yearMulti.map(([f, t, fm]) => {
+$('yearsub').innerHTML = `<b>${change ? `${Math.abs(change)}% ${change > 0 ? 'more' : 'fewer'}` : 'As many as'}</b> than the 24 hours before, to ${fmt.clock(new Date(d.now.through))} UTC. Below, each day of the year.`;
+$('yearplots').innerHTML = yearMulti.map(([f, t, fm, scope]) => {
   const v = year.map((x) => x[f] ?? 0), m = Math.max(...v), at = v.indexOf(m);
-  return `<figure><h3>${t}<span>most ${fm(m)}, ${day(yd[at])}</span></h3>${plot({ n: yd.length, h: 88, label: `${t} over the year`, bars: { v, c: 'var(--ink)' }, scope: ys, ticks: [[0, monthName(new Date(yd[0]))], [yd.length, day(yd.at(-1))]] })}</figure>`;
+  return `<figure><h3>${t}<span>most ${fm(m)}, ${day(yd[at])}</span></h3>${plot({ n: yd.length, h: 88, label: `${t} over the year`, bars: { v, c: 'var(--ink)' }, scope, ticks: [[0, monthName(new Date(yd[0]))], [yd.length, day(yd.at(-1))]] })}</figure>`;
 }).join('');
-$('yearsince').textContent = `The dotted mark is ${day(PUBLIC_FROM)}: from then the counts cover only the three public hosts; before it, the whole zone, development hosts included (on ${day(CHECK.date)} they were ${((1 - CHECK.page / CHECK.sampledZone) * 100).toFixed(1)}% of it). The last 30 days: ${count(s.totals.requests)} requests, ${count(s.totals.pageViews)} page views, ${fmt.bytes(s.totals.bytes)} sent, ${share(s.totals.cached)} of it from cache.`;
+$('yearsince').textContent = `Each on its own scale, every day from ${short(new Date(yd[0]))}. IP addresses are Cloudflare's exact count for the whole zone throughout. Requests, page views and data from the dotted mark, ${day(PUBLIC_FROM)}, and the last 24 hours above, are its sampled estimate for the three public hosts; before the mark, its daily totals for the whole zone, development hosts included (on ${day(CHECK.date)} they were ${((1 - CHECK.page / CHECK.sampledZone) * 100).toFixed(1)}% of it). The last 30 days: ${count(s.totals.requests)} requests, ${count(s.totals.pageViews)} page views, ${fmt.bytes(s.totals.bytes)} sent, ${share(s.totals.cached)} of it from cache.`;
 
 // ---------------------------------------------------------------- what it's used for, each day since routes were first counted
 const routed = d.full.filter((x) => x.routes);
