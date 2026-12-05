@@ -84,6 +84,14 @@ export const median = (xs) => {
 };
 const AI = ['AI Crawler', 'AI Assistant', 'AI Search'];
 
+/** The last 24 hours to the end of the last pull, and the 7 days before them. */
+export function lastDay(d) {
+  const end = Date.parse(d.now.through), H = 36e5;
+  return { recent: d.hours.filter((h) => h.t >= end - 24 * H && h.t < end), before: d.hours.filter((h) => h.t >= end - 192 * H && h.t < end - 24 * H) };
+}
+/** A typical hour's answer time (the median of the hours' `p50` or `p95`), in ms. */
+export const answerTime = (hs, q) => median(hs.map((h) => h.origin?.[q]));
+
 /** The 30 days' counts (the last 30 full days with routes, all public hosts) and the last 24 hours' answer times. */
 export function stats(d) {
   const month = d.full.filter((x) => x.routes).slice(-30);
@@ -92,14 +100,14 @@ export function stats(d) {
   for (const x of u) kinds[x.kind] += x.n;
   const bots = sum(month, 'bots');
   const of = (c) => bots.find(([k]) => k === c)?.[1] ?? 0;
-  const hours = d.hours.slice(-24);
+  const { recent } = lastDay(d);
   return {
     month, kinds, uses: u, routedAll: kinds.API + kinds.Pages + kinds.MCP,
     bots: { all: bots.reduce((s, [, v]) => s + v, 0), verified: bots.filter(([k]) => k).reduce((s, [, v]) => s + v, 0), ai: AI.map((c) => [c, of(c)]), search: of('Search Engine Crawler'), list: bots.filter(([k]) => k) },
     countries: sum(month, 'countries'),
     up: {
       servers: d.now.tunnels.filter((t) => t.public).reduce((s, t) => s + (t.status === 'healthy' ? t.servers : 0), 0),
-      p50: median(hours.map((h) => h.origin?.p50)), p95: median(hours.map((h) => h.origin?.p95)),
+      p50: answerTime(recent, 'p50'), p95: answerTime(recent, 'p95'),
     },
     window: { from: month[0].date, to: month.at(-1).date },
   };

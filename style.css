@@ -82,8 +82,9 @@ section { margin-top: 88px; }
 .col:last-child b, .col:has(+ .brk) b { align-self: flex-end; }
 .col small { font-size: 12px; line-height: 1.25; height: 2.5em; color: var(--soft); text-align: center; white-space: nowrap; }
 .col.np small { visibility: hidden; }
-.col small .y { display: block; }
-.col small .y:not(.yp) { display: none; }
+/* The year under a month's label: the first shown label of each year, which differs between phone and desktop. */
+.col small .y { display: none; }
+.col small .y.yp { display: block; }
 
 /* Ranked counts as bands, one square for every unit, biggest first. */
 .bands { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 10px; --cols: 28; }
@@ -130,8 +131,8 @@ footer { margin-top: 64px; padding-top: 16px; border-top: 1px solid var(--line);
   .cols > .u-p { grid-row: 1 / 3; }
   .cols > .u-d { grid-row: 2; }
   .col.np small { visibility: visible; }
-  .col small .y { display: block; }
-  .col small .y:not(.yd) { display: none; }
+  .col small .y.yp:not(.yd) { display: none; }
+  .col small .y.yd { display: block; }
   .col b { font-size: 14px; }
   .col small { font-size: 13px; }
   .cols > .brk { margin-bottom: calc(2.5 * 13px * 1.25 + 4px); }

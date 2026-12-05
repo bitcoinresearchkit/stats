@@ -1,7 +1,7 @@
 // @ts-check
 // Draws the page from data.js's counts: every count in squares, the history first, then what Bitview is used for, who
 // reads it, from where, how fast, everything else and how we count.
-import { load, stats, sum, sieve, median, BREAKDOWNS, CHECK } from './data.js';
+import { load, stats, sum, sieve, median, lastDay, answerTime, BREAKDOWNS, CHECK } from './data.js';
 
 // ---------------------------------------------------------------- number and name formats
 const whole = new Intl.NumberFormat('en').format;
@@ -31,7 +31,8 @@ function country(/** @type {string} */ code) {
   if (code === 'XX') return 'Unknown';
   try { return regions.of(code) ?? code; } catch { return code; }
 }
-const words = (k) => (k ? k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()) : 'Not a verified bot');
+/** Cloudflare's camel-case values as words: "searchEngine" to "Search Engine", "MacOSX" to "Mac OSX", "iOS" kept. */
+const words = (k) => (k ? k.replace(/([a-z]{2})([A-Z])/g, '$1 $2').replace(/^[a-z](?![A-Z])/, (c) => c.toUpperCase()) : 'Not a verified bot');
 /** The first `n` rows, then the rest as one "N more" row. */
 const head = (list, n) => (list.length > n + 1 ? [...list.slice(0, n), [`${list.length - n} more`, list.slice(n).reduce((a, [, v]) => a + v, 0)]] : list);
 
@@ -132,7 +133,6 @@ const bands = (rows, unit, total) => `<ol class="bands num">${rows.map(([k, n, c
 
 // ---------------------------------------------------------------- is it up: the header's status
 const total = (hs, f) => hs.reduce((a, h) => a + (f(h) ?? 0), 0);
-const mean = (hs, f) => { const v = hs.map(f).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 /** Requests answered with a status matching `test`, out of all, over hours. */
 const statusShare = (hs, test) => {
   const all = total(hs, (h) => Object.values(h.status ?? {}).reduce((a, v) => a + v, 0));
@@ -150,16 +150,14 @@ const CHECKS = [
   { label: "Couldn't reach Bitview", read: (hs) => statusShare(hs, unreachable), f: fine, off: [0.002, 3], note: 'Off above 0.2% and 3× usual' },
   { label: 'Server errors (5xx)', read: (hs) => statusShare(hs, (k) => k[0] === '5'), f: fine, off: [0.005, 3], note: 'Off above 0.5% and 3× usual' },
   { label: 'Client errors (4xx)', read: (hs) => statusShare(hs, (k) => k[0] === '4'), f: share, off: [0.1, 2], note: 'Mostly scanners; off above 10% and 2× usual' },
-  { label: '95% of answers took less than', read: (hs) => mean(hs, (h) => h.origin?.p95), f: (n) => `${Math.round(n)} ms`, off: [1000, 2], note: 'Off above 1 s and 2× usual' },
+  { label: '95% of answers took less than', read: (hs) => answerTime(hs, 'p95'), f: (n) => `${Math.round(n)} ms`, off: [1000, 2], note: 'Off above 1 s and 2× usual' },
   { label: 'Firewall events a day', read: (hs) => (hs.length ? (total(hs, (h) => h.firewall) / hs.length) * 24 : null), f: (n) => count(Math.round(n)), note: "Requests Cloudflare's firewall blocked or challenged" },
   { label: 'Served from cache', read: (hs) => { const r = total(hs, (h) => h.requests); return r ? total(hs, (h) => h.cachedRequests) / r : null; }, f: share, note: "Answered by Cloudflare without asking Bitview's servers" },
 ];
 
 /** Each check against its usual, the servers behind the public hosts, and how old the last pull is. */
 function checks(s, d) {
-  const end = Date.parse(d.now.through), H = 36e5;
-  const recent = d.hours.filter((h) => h.t >= end - 24 * H && h.t < end), before = d.hours.filter((h) => h.t >= end - 192 * H && h.t < end - 24 * H);
-  const age = (Date.now() - Date.parse(d.now.pulled)) / H;
+  const { recent, before } = lastDay(d), age = (Date.now() - Date.parse(d.now.pulled)) / 36e5;
   const rows = CHECKS.map(({ label, read, f, off, note }) => {
     const v = read(recent), usual = read(before);
     const isOff = off != null && v != null && v > off[0] && (usual == null || v > usual * off[1]);
