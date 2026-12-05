@@ -95,13 +95,13 @@ function times(cols) {
 
 // ---------------------------------------------------------------- the chart form: columns of squares
 /**
- * Columns of squares, one for every `unit` (rounded, one at least above 0), bottoms aligned, with `top(value)` written
- * over the first column, the last, and the last before the change. `over` draws outlined squares on top, up
+ * Columns of squares, one for every `unit` (rounded, one at least above 0), bottoms aligned, with `top(value, last)`
+ * written over the first column, the last, and the last before the change. `over` draws outlined squares on top, up
  * to that value. A chart whose columns cross the change gets a gap with a dashed line there; both runs are drawn alike,
  * so the line and its key say what changed. The words `say` sit above the first `k` share of columns, [phone,
  * desktop]; 0 puts them above all of them.
  * @param {{cols: any[], unit: number, say: string, c: string, per: [number, number], k?: [number, number],
- *   top: (v: number) => string}} o
+ *   top: (v: number, last: boolean) => string}} o
  */
 function columns(o) {
   const n = o.cols.length, at = o.cols.findIndex((c) => c.run === 1), split = at > 0;
@@ -114,7 +114,7 @@ function columns(o) {
     const filled = squares(c.v), open = c.over == null ? 0 : Math.max(0, squares(c.over) - filled);
     const year = c.yp || c.yd ? `<span class="y${c.yp ? ' yp' : ''}${c.yd ? ' yd' : ''}">${c.year}</span>` : '';
     const cls = ['col', ...under(i), c.np && 'np'].filter(Boolean).join(' ');
-    return `<div class="${cls}" aria-hidden="true"><b>${shown.has(i) ? o.top(c.v) : ''}</b><span>${'<i></i>'.repeat(filled)}${'<i class="o"></i>'.repeat(open)}</span><small>${c.label}${year}</small></div>`;
+    return `<div class="${cls}" aria-hidden="true"><b>${shown.has(i) ? o.top(c.v, i === n - 1) : ''}</b><span>${'<i></i>'.repeat(filled)}${'<i class="o"></i>'.repeat(open)}</span><small>${c.label}${year}</small></div>`;
   });
   if (split) html.splice(at, 0, `<em class="${['brk', ...under(at)].filter(Boolean).join(' ')}" aria-hidden="true"></em>`);
   const over = (k) => k + (split && at < k ? 1 : 0);
@@ -125,7 +125,7 @@ function columns(o) {
 const unit = (/** @type {string} */ what) => `<p class="unit"><i></i><span>One square: ${what}</span></p>`;
 
 /** The key of the dashed line in a chart that crosses the change of count. */
-const change = (from) => `<p class="unit change"><i></i><span>From ${day(from)}, the public sites alone</span></p>`;
+const change = (from) => `<p class="unit change"><i></i><span>At the dashed line, ${day(from)}, the count narrows from all of Bitview's sites, development ones included, to the public sites alone.</span></p>`;
 
 /** Ranked counts as bands of squares, one for every `unit`, rounded: [label, count, colour?] rows, shares of `total`. */
 const bands = (rows, unit, total) => `<ol class="bands num">${rows.map(([k, n, c]) => `<li style="${c ? `--c:${c}` : ''}"><p><span>${k}</span><b>${count(n)}</b><span>${share(n / total)}</span></p><div aria-hidden="true">${'<i></i>'.repeat(Math.max(1, Math.round(n / unit)))}</div></li>`).join('')}</ol>`;
@@ -200,7 +200,7 @@ function hero(d) {
   const say = `<h1><span class="x">${times(cols).replace(' times', '×')}</span> ${glue('as many different IP addresses reach Bitview a day as a year ago')}</h1>`
     + unit(`${whole(u)} different IP addresses on a typical day of the month (its median)`)
     + `<p class="sr">${cols.map((c) => `${monthName(new Date(`${c.key}-15`))}: ${whole(c.v)}`).join(', ')}.</p>`;
-  return columns({ cols, unit: u, say, c: 'var(--count)', per: [2, 3], k: [0.77, 0.62], top: (v) => `<span>${whole(v)}</span> a day` })
+  return columns({ cols, unit: u, say, c: 'var(--count)', per: [2, 3], k: [0.77, 0.62], top: (v, last) => (last ? `<span class="now">${whole(v)}</span> a day` : whole(v)) })
     + `<p class="close">Cloudflare counts them across all of Bitview's sites, development ones included. We receive only that count and keep no address. One person can use several addresses, and many people can share one.</p>`;
 }
 
@@ -219,7 +219,7 @@ function traffic(d, from) {
   return columns({
     cols: req, unit: u, c: 'var(--count)', per: [2, 3], k: [0, 0.38], top: count,
     say: `<h2>${glue(`${said[0].toUpperCase()}${said.slice(1)} as many requests as a year ago`)}</h2>${unit(`${whole(u)} requests on a typical day of the month (its median)`)}${change(from)}`,
-  }) + `<p class="note">At least, because ${monthName(new Date(`${req.at(-1).key}-15`)).split(' ')[0]} counts the public sites alone, and the months before the dashed line all of Bitview's sites, development ones included. On ${day(before.date)} all sites made ${long(before.requests)} requests; on ${day(from)} the public ones alone made ${long(at.requests)}.</p>`
+  }) + `<p class="note">At least, because ${monthName(new Date(`${req.at(-1).key}-15`)).split(' ')[0]} counts the public sites alone. On ${day(before.date)} all sites made ${long(before.requests)} requests; on ${day(from)} the public ones alone made ${long(at.requests)}.</p>`
     + `<div class="pair">${small('pageViews', 'Page views a day', count, (x) => `${whole(x)} page views`)}${small('bytes', 'Data sent a day', bytes, (x) => `${bytes(x)} sent`)}</div>`;
 }
 
