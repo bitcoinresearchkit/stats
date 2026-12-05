@@ -88,7 +88,7 @@ export function switcher(current) {
   const nav = document.createElement('nav');
   nav.setAttribute('aria-label', 'Directions');
   nav.style.cssText = 'position:fixed;z-index:99;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:2px;padding:3px;border-radius:10px;background:rgb(20 20 24/.88);font:600 13px/1 system-ui;backdrop-filter:blur(8px)';
-  for (const [id, name] of [['g', 'G Layers'], ['h', 'H Block'], ['d', 'D'], ['e', 'E'], ['f', 'F'], ['a', 'A'], ['b', 'B'], ['c', 'C'], ['current', 'Now']]) {
+  for (const [id, name] of [['f', 'F Squares'], ['t', 'T Table'], ['g', 'G'], ['h', 'H'], ['d', 'D'], ['e', 'E'], ['a', 'A'], ['b', 'B'], ['c', 'C'], ['current', 'Now']]) {
     const a = document.createElement('a');
     a.href = id === 'current' ? '../../index.html' : `../${id}/`;
     a.textContent = name;
@@ -132,7 +132,10 @@ export function uses(days) {
   return [...m.values()].sort((a, b) => b.n - a.n);
 }
 
-const median = (xs) => { const s = xs.filter((x) => x != null).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+export const median = (xs) => {
+  const s = xs.filter((x) => x != null).sort((a, b) => a - b), h = s.length >> 1;
+  return s.length ? (s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2) : null;
+};
 const add = (rs, f) => rs.reduce((s, r) => s + (r[f] ?? 0), 0);
 const AI = ['AI Crawler', 'AI Assistant', 'AI Search'];
 
@@ -168,7 +171,7 @@ export function stats(d) {
     up: {
       servers: serving.reduce((s, t) => s + (t.status === 'healthy' ? t.servers : 0), 0),
       p50: median(hours.map((h) => h.origin?.p50)), p95: median(hours.map((h) => h.origin?.p95)),
-      p95week: median(week.map((h) => h.origin?.p95)),
+      p50week: median(week.map((h) => h.origin?.p50)), p95week: median(week.map((h) => h.origin?.p95)),
       errors: share(hours, (k) => k[0] === '5'), errorsWeek: share(week, (k) => k[0] === '5'),
       ok: share(hours, (k) => k[0] === '2' || k[0] === '3'),
       requests: add(hours, 'requests'), hours,
