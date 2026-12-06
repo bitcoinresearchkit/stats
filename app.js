@@ -60,8 +60,8 @@ function typical(days, read, from, period, least) {
   }
   return [...groups.values()].filter((g) => g.vs.length >= least).map(({ vs, ...g }) => ({ ...g, v: median(vs), days: vs.length }));
 }
-/** A typical day of each month with 10 days or more. */
-const monthly = (days, read, from) => typical(days, read, from, (date) => date.slice(0, 7), 10);
+/** A typical day of each month with 3 days or more: the current month shows within days, and October's one day after the change stays out. */
+const monthly = (days, read, from) => typical(days, read, from, (date) => date.slice(0, 7), 3);
 /** A typical day of each week with 4 days or more, the weeks counted from the change so none straddles it. */
 const weekly = (days, read, from) => typical(days, read, from, (date) => Math.floor((Date.parse(date) - Date.parse(from)) / 6048e5), 4);
 
@@ -72,15 +72,16 @@ function unitFor(max, most) {
 }
 
 /** Month columns' labels: every month on desktop, every third on the phone counted back from the last, each width's
- * first label of a year with the year under it. */
+ * first label of a year with the year under it. The last month says "so far" until its last day is counted. */
 function months(list) {
   const n = list.length, onPhone = (i) => n <= 8 || (n - 1 - i) % 3 === 0;
+  const open = (m, i) => i === n - 1 && m.days < new Date(Date.UTC(...m.key.split('-').map(Number), 0)).getUTCDate();
   let lp = '', ld = '';
   return list.map((m, i) => {
     const year = String(m.key).slice(0, 4), yp = onPhone(i) && year !== lp, yd = year !== ld;
     if (onPhone(i)) lp = year;
     ld = year;
-    return { ...m, label: MONTH(new Date(`${m.key}-15`)), year, yp, yd, np: !onPhone(i) };
+    return { ...m, label: MONTH(new Date(`${m.key}-15`)) + (open(m, i) ? '<br>so far' : ''), year, yp, yd, np: !onPhone(i) };
   });
 }
 /** Week columns' labels: the first day each one holds. */
