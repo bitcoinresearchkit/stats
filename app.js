@@ -1,7 +1,7 @@
 // @ts-check
 // Draws the page from data.js's counts: every count in squares, the history first, then what Bitview is used for, who
 // reads it, from where, how fast, everything else and how we count.
-import { load, stats, sum, sieve, median, lastDay, answerTime, BREAKDOWNS, CHECK } from './data.js';
+import { load, stats, sum, sieve, median, lastDay, answerTime, BREAKDOWNS, CHECK, BAD, failOf, tally, uptimeDays } from './data.js';
 
 // ---------------------------------------------------------------- number and name formats
 const whole = new Intl.NumberFormat('en').format;
@@ -139,17 +139,16 @@ const statusShare = (hs, test) => {
   const all = total(hs, (h) => Object.values(h.status ?? {}).reduce((a, v) => a + v, 0));
   return all ? total(hs, (h) => Object.entries(h.status ?? {}).reduce((a, [k, v]) => a + (test(k) ? v : 0), 0)) / all : null;
 };
-/** Cloudflare's codes for not reaching Bitview's servers: bad gateway, gateway timeout and its own 52x. */
-const unreachable = (k) => k === '502' || k === '504' || /^52\d$/.test(k);
 /**
  * The checks over the last 24 hours, each against its usual level (the 7 days before). Only what a visitor feels, the
- * servers answering, errors and answer times, has an `off` rule: past `limit` and, with a usual to compare, `times`
- * that. The others are shown with their usual and never raise the status line.
- * @type {{label: string, read: (hs: any[]) => number | null, f: (n: number) => string, note: string, off?: [number, number]}[]}
+ * servers answering, errors and answer times, has an `off` rule: past `limit` and, when it has `times` and a usual to
+ * compare, that many times the usual. Failed requests have no `times`: past a bad day's share is off, however long it
+ * lasts. The others are shown with their usual and never raise the status line.
+ * @type {{label: string, read: (hs: any[]) => number | null, f: (n: number) => string, note: string, off?: [number, number?]}[]}
  */
 const CHECKS = [
-  { label: "Couldn't reach Bitview", read: (hs) => statusShare(hs, unreachable), f: fine, off: [0.002, 3], note: 'Off above 0.2% and 3× usual' },
-  { label: 'Server errors (5xx)', read: (hs) => statusShare(hs, (k) => k[0] === '5'), f: fine, off: [0.005, 3], note: 'Off above 0.5% and 3× usual' },
+  { label: "Couldn't reach the servers", read: (hs) => statusShare(hs, (k) => ['tunnel', 'servers'].includes(failOf(k)?.[0])), f: fine, off: [BAD], note: 'Not connected (530) or not answering (502, 504, 52x); off above 0.1%, as a bad day' },
+  { label: "Bitview's own errors", read: (hs) => statusShare(hs, (k) => failOf(k)?.[0] === 'ours'), f: fine, off: [BAD], note: '500, 503 and any other 5xx; off above 0.1%, as a bad day' },
   { label: 'Client errors (4xx)', read: (hs) => statusShare(hs, (k) => k[0] === '4'), f: share, off: [0.1, 2], note: 'Mostly scanners; off above 10% and 2× usual' },
   { label: '95% of answers took less than', read: (hs) => answerTime(hs, 'p95'), f: (n) => `${Math.round(n)} ms`, off: [1000, 2], note: 'Off above 1 s and 2× usual' },
   { label: 'Firewall events a day', read: (hs) => (hs.length ? (total(hs, (h) => h.firewall) / hs.length) * 24 : null), f: (n) => count(Math.round(n)), note: "Requests Cloudflare's firewall blocked or challenged" },
@@ -161,7 +160,7 @@ function checks(s, d) {
   const { recent, before } = lastDay(d), age = (Date.now() - Date.parse(d.now.pulled)) / 36e5;
   const rows = CHECKS.map(({ label, read, f, off, note }) => {
     const v = read(recent), usual = read(before);
-    const isOff = off != null && v != null && v > off[0] && (usual == null || v > usual * off[1]);
+    const isOff = off != null && v != null && v > off[0] && (off[1] == null || usual == null || v > usual * off[1]);
     return [label, v == null ? 'none' : f(v), usual == null ? '' : `usual ${f(usual)}`, isOff, note];
   });
   const serving = d.now.tunnels.filter((t) => t.public);
@@ -242,6 +241,162 @@ function thirty(s) {
   };
 }
 
+/** Every failed share rounded to what it can say: the page's share digits, two significant ones below 0.01%, and never
+ * finer than Cloudflare's sample supports (twice its error; one sampled-out failure at least). */
+function rounded(/** @type {number} */ x, /** @type {{all: number, variance: number, sampled: number}} */ t) {
+  const digits = x >= 0.01 ? 1e-3 : x >= 1e-4 ? 1e-4 : 10 ** (Math.floor(Math.log10(x)) - 1);
+  const step = Math.max(digits, 10 ** Math.ceil(Math.log10((2 * Math.sqrt(Math.max(t.variance, t.sampled - 1))) / t.all)));
+  return { x: Math.round(x / step) * step, step, decimals: Math.max(0, -Math.round(Math.log10(step)) - 2) };
+}
+/** "0.33%", or "under 0.0001%" when the sample can't tell it from none. */
+function failedShare(/** @type {number} */ x, t) {
+  const r = rounded(x, t);
+  return r.x ? `${(r.x * 100).toFixed(r.decimals)}%` : `under ${(r.step * 100).toFixed(r.decimals)}%`;
+}
+/** The answered share: "99.9997%". */
+const answeredShare = (/** @type {number} */ x, t) => {
+  if (!x) return '100%';
+  const r = rounded(x, t);
+  return `${((1 - r.x) * 100).toFixed(r.decimals)}%`;
+};
+const dayYear = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format;
+const byKind = (t) => Object.values(t.by).sort((a, b) => b.n - a.n);
+const isBad = (s) => !s.today && s.t?.rate > BAD;
+/** "380 of 114,665,731" when exact; "about 380 of 115 million" when Cloudflare sampled some of it. */
+const failedOf = (t) => (t.sampled > 1 ? `about ${whole(t.failed)} of ${long(t.all)}` : `${whole(t.failed)} of ${whole(t.all)}`);
+const capital = (/** @type {string} */ s) => s[0].toUpperCase() + s.slice(1);
+
+/** The bad full days: how many, the last one, and the longest run as [first, last] slot indexes. */
+function badDays(slots) {
+  let n = 0, last = null, from = 0, run = null;
+  slots.forEach((s, i) => {
+    if (!isBad(s)) return;
+    n++;
+    if (last !== i - 1) from = i;
+    last = i;
+    if (!run || i - from > run[1] - run[0]) run = [from, i];
+  });
+  return { n, last, run };
+}
+
+/** Uptime: the share of requests answered in the 30 days and the year, a mark a day, and how many days were bad. */
+function uptime(d) {
+  const slots = uptimeDays(d), last = slots.at(-2).date, thisYear = slots.at(-1).date.slice(0, 4);
+  // Days without a record are left out of both, never counted as fine.
+  const month = tally(slots.slice(-31, -1).filter((s) => s.t).flatMap((s) => s.parts));
+  const year = tally(slots.slice(0, -1).filter((s) => s.t).flatMap((s) => s.parts));
+  const bad = badDays(slots), when = (/** @type {string} */ date) => (date.startsWith(thisYear) ? day(date) : dayYear(new Date(date)));
+  // Before the change day the counts are the whole zone's, development sites included: they can't be told apart now.
+  const change = changeDay(d.days), mixed = change > slots[0].date;
+  // A bad day rises above the square the bigger its failed share: a log scale from the bad-day line (0.1%) to every request.
+  const height = (rate) => (0.15 + 0.85 * Math.min(1, Math.log10(rate / BAD) / Math.log10(1 / BAD))).toFixed(2);
+  // Two labels on the marks: the longest run, and the worst day since it (or in the year). Each sits beside its mark
+  // in the free columns of its row, before or after, up to a bad mark or the row's edge, and is left out with fewer than 5.
+  const notes = new Map();
+  // Free columns beside slot i, and whether any holds a mark (then the label sits above the squares, else on the baseline).
+  const room = (i, dir) => {
+    const m = slots[i].date.slice(0, 7);
+    let n = 0, marks = false;
+    for (let dd = Number(slots[i].date.slice(8)) + dir, j = i + dir; dd >= 1 && dd <= 31; dd += dir, j += dir, n++) {
+      const inRow = slots[j]?.date.slice(0, 7) === m;
+      if (inRow && isBad(slots[j])) break;
+      marks ||= inRow;
+    }
+    return { n, marks };
+  };
+  const note = (/** @type {number[]} */ [i, j], text) => {
+    const [at, dir] = room(i, -1).n >= 5 ? [i, -1] : room(j, 1).n >= 5 ? [j, 1] : [];
+    if (at == null) return;
+    const { n, marks } = room(at, dir);
+    notes.set(at, `<span class="callout ${dir < 0 ? 'before' : 'after'}${marks ? ' over' : ''}" style="--room:${n}">${text}</span>`);
+  };
+  const [a, b] = bad.run ?? [-1, -1];
+  // A run cut by the year's first day began earlier, so it isn't counted.
+  if (b > a) note([a, b], a === 0 ? `bad to ${when(slots[b].date)}` : `${b - a + 1} days in a row`);
+  const worst = slots.slice(b + 1).filter(isBad).reduce((w, s) => (!w || s.t.rate > w.t.rate ? s : w), null);
+  if (worst) note([slots.indexOf(worst), slots.indexOf(worst)], `${failedShare(worst.t.rate, worst.t)} failed`);
+  const months = Map.groupBy(slots.map((s, i) => ({ ...s, i })), (s) => s.date.slice(0, 7));
+  const ticks = [1, 10, 20, 31].map((n) => `<span class="tick" style="grid-column:${n + 2}">${n}</span>`).join('') + '<span class="tick m">failed</span>';
+  // Oldest month on top, read like a calendar, so today's mark sits right above its readout. Each year is named on its first row.
+  const strips = [...months].map(([m, ss], k, all) => {
+    const full = ss.filter((s) => !s.today && s.t), t = full.length && tally(full.flatMap((s) => s.parts));
+    const cells = ss.map((s, j) => {
+      const cls = [!s.t ? 'n' : isBad(s) ? 'b' : 'g', s.today && 't'].filter(Boolean).join(' ');
+      const style = [j === 0 && `grid-column:${Number(s.date.slice(8)) + 2}`, isBad(s) && `--h:${height(s.t.rate)}`].filter(Boolean).join(';');
+      return `<i class="${cls}" data-i="${s.i}"${style ? ` style="${style}"` : ''}>${notes.get(s.i) ?? ''}</i>`;
+    }).join('');
+    const yearStarts = k === 0 || all[k - 1][0].slice(0, 4) !== m.slice(0, 4), x = t ? t.rate : 0;
+    return `<span class="yr">${yearStarts ? m.slice(0, 4) : ''}</span><span class="mo">${MONTH(new Date(`${m}-15`))}</span>${cells}<span class="m${x > BAD ? ' hi' : ''}">${t ? (t.failed ? share(x) : '0') : ''}</span>`;
+  }).join('');
+  const badLine = !bad.n ? 'No bad day in the past year'
+    : `${bad.n} bad day${bad.n > 1 ? 's' : ''} in the past year${mixed && slots[bad.last].date < change ? `, all before ${when(change)}, while development sites were counted too` : `; none since ${when(slots[bad.last].date)}`}`;
+  const html = `<div class="uphead"><h2>${glue(`${answeredShare(month.rate, month)} of requests answered in the last 30 days`)}</h2>`
+    + `<p class="sub">${capital(failedOf(month))} requests failed in the 30 full days to ${day(last)}, counted from real traffic, not test checks.</p></div>`
+    + `<figure class="upfig"><h3>${glue(`The past year: ${answeredShare(year.rate, year)} answered`)}</h3>`
+    + `<div class="days num">${ticks}${strips}<input type="range" min="0" max="${slots.length - 1}" value="${slots.length - 1}" aria-label="A day of the past year: left and right move a day, up and down a month"></div>`
+    + `<p class="read num" id="upread"></p>`
+    + `<p class="upkey"><span class="touch">Tap or drag across the marks to read a day.</span><span class="mouse">Hover the marks or use the arrow keys to read a day.</span></p>`
+    + `<p class="upkey"><span class="g">A normal day</span><span class="t">Today</span><span>A bad day, over 1 in 1,000 failed:${[0.001, 0.01, 0.1].map((x) => `<i class="h" style="--h:${height(x)}">${+(x * 100).toFixed(1)}%</i>`).join('')}</span></p></figure>`
+    + `<h3 class="upbad">${glue(badLine)}</h3>`
+    + `<p class="close uphow">How it's counted: every request Cloudflare recorded for the public sites${mixed ? ` (before ${when(change)}, for our development sites too)` : ''}, where an answer in the 500s is a failure and a visitor who left before it isn't. If Cloudflare itself fails, requests may never be recorded.</p>`;
+  return { html, slots };
+}
+
+/** Lets touch, mouse, keyboard and screen readers read a day: hover or drag across shows it, a tap or click keeps it, and
+ * a range input under the marks takes the keys (a day left and right, a month up and down) and names the day it's on.
+ * Only the readout's words and the ring change; nothing moves. */
+function readDays(slots, through) {
+  const grid = $('uptime').querySelector('.days'), out = $('upread'), cells = [...grid.querySelectorAll('[data-i]')];
+  const input = /** @type {HTMLInputElement} */ (grid.querySelector('input'));
+  const say = (s) => {
+    // At midnight the day that just ended is still the last one, read to its end.
+    const when = s.today ? (s.date === through.slice(0, 10) ? `Today so far, to ${clock(through)} UTC` : `${day(s.date)}, to 24:00 UTC`) : dayYear(new Date(s.date));
+    if (!s.t) return `<b>${when}: no data</b><span>Cloudflare has no record of this day, so it isn't counted.</span>`;
+    if (!s.t.failed) return s.t.sampled > 1 ? `<b>${when}: no failure in Cloudflare's sample</b><span>About ${long(s.t.all)} requests</span>` : `<b>${when}: every request answered</b><span>${whole(s.t.all)} requests</span>`;
+    const why = byKind(s.t).map((b) => `${b.label.toLowerCase()} (${Object.entries(b.codes).sort((x, y) => y[1] - x[1]).map(([c, n]) => `${c}: ${whole(n)}`).join(', ')})`).join('; ');
+    return `<b>${when}: ${failedShare(s.t.rate, s.t)} failed</b><span>${capital(failedOf(s.t))} requests failed. Why: ${why}.</span>`;
+  };
+  let kept = slots.length - 1, shown = -1, picked = false;
+  // The ring marks a day someone picked; the first readout, today, has none.
+  const show = (i, ring = true) => {
+    if (i === shown && cells[i].classList.contains('s') === ring) return;
+    cells[shown]?.classList.remove('s');
+    cells[i].classList.toggle('s', ring);
+    out.innerHTML = say(slots[i]);
+    shown = i;
+  };
+  const pick = (i) => {
+    kept = i;
+    picked = true;
+    show(i);
+    input.value = String(i);
+    input.setAttribute('aria-valuetext', out.innerText.replace('\n', '. '));
+  };
+  const under = (e) => /** @type {HTMLElement | null} */ (document.elementFromPoint(e.clientX, e.clientY)?.closest('.days [data-i]'));
+  grid.addEventListener('pointermove', (e) => { const c = under(e); if (c) show(Number(c.dataset.i)); });
+  grid.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse' && cells[shown].classList.contains('s')) pick(shown); });
+  grid.addEventListener('pointercancel', () => show(kept, picked));
+  grid.addEventListener('click', (e) => {
+    const c = under(e);
+    if (!c) return;
+    pick(Number(c.dataset.i));
+    input.focus({ preventScroll: true });
+  });
+  grid.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') show(kept, picked); });
+  // Left, right, Home and End are the range's own; up and down move a month instead of a day.
+  input.addEventListener('input', () => pick(Number(input.value)));
+  input.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.altKey || e.ctrlKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const [y, m, dd] = slots[kept].date.split('-').map(Number), k = e.key === 'ArrowUp' ? -1 : 1;
+    const date = new Date(Date.UTC(y, m - 1 + k, Math.min(dd, new Date(Date.UTC(y, m + k, 0)).getUTCDate()))).toISOString().slice(0, 10);
+    const to = slots.findIndex((s) => s.date === date);
+    if (to >= 0) pick(to);
+  });
+  show(kept, false);
+  input.setAttribute('aria-valuetext', out.innerText.replace('\n', '. '));
+}
+
 /** How fast: a typical day of each week since the answer times were first counted. */
 function speed(d, s, from, title) {
   const cols = weeks(weekly(d.full, (x) => x.origin?.p50, from)), p95 = weekly(d.full, (x) => x.origin?.p95, from);
@@ -284,13 +439,16 @@ function how(d) {
 // ---------------------------------------------------------------- the page
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 try {
-  const d = await load(), s = stats(d), from = changeDay(d.days), up = status(s, d), said = thirty(s);
+  const d = await load(), s = stats(d), from = changeDay(d.days), checked = status(s, d), said = thirty(s);
   $('hero').innerHTML = hero(d);
   $('traffic').innerHTML = traffic(d, from);
   $('uses').innerHTML = said.uses;
   $('who').innerHTML = said.who;
   $('where').innerHTML = said.where;
-  $('up').innerHTML = speed(d, s, from, up.title);
+  const up = uptime(d);
+  $('uptime').innerHTML = up.html;
+  readDays(up.slots, d.now.through);
+  $('up').innerHTML = speed(d, s, from, checked.title);
   $('rest').innerHTML = rest(s);
   $('how').innerHTML = how(d);
   $('foot').innerHTML = `Counts from Cloudflare for bitview.space, mcp.bitview.space and stats.bitview.space, pulled every hour, last at ${clock(d.now.pulled)} UTC. Data, script and every field: <a href="https://github.com/bitcoinresearchkit/stats">github.com/bitcoinresearchkit/stats</a>.`;

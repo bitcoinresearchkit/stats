@@ -113,6 +113,61 @@ export function stats(d) {
   };
 }
 
+// ---------------------------------------------------------------- uptime: every request, answered or failed
+/** A day is bad when more than 1 request in 1,000 failed. */
+export const BAD = 0.001;
+
+/** The kinds of failed request, by status: Cloudflare's 530 when no tunnel reaches Bitview's servers, its gateway codes
+ * when they don't answer, and every other 5xx as Bitview's own error. First match wins. */
+export const FAILS = [
+  ['tunnel', 'Not connected', (/** @type {string} */ k) => k === '530'],
+  ['servers', 'Not answering', (/** @type {string} */ k) => k === '502' || k === '504' || /^52\d$/.test(k)],
+  ['ours', 'Our errors', (/** @type {string} */ k) => k[0] === '5'],
+];
+/** The FAILS entry a status code falls under, undefined when it isn't a failure. */
+export const failOf = (/** @type {string} */ k) => FAILS.find(([, , test]) => test(k));
+
+/**
+ * Answers over some [status counts, sample interval] parts: all, failed and its rate, failed by kind with its label and each code's count, and the variance
+ * of the failed count from Cloudflare's sample. Keeping 1 request in N and scaling up gives a count of F a variance of
+ * F × (N - 1): none for exact days (N = 1). `sampled` is the coarsest N, for when nothing failed.
+ * @param {[Record<string, number>, number][]} parts
+ */
+export function tally(parts) {
+  const t = { all: 0, failed: 0, rate: 0, variance: 0, sampled: 1, /** @type {Record<string, {label: string, n: number, codes: Record<string, number>}>} */ by: {} };
+  for (const [counts, n] of parts) for (const [k, v] of Object.entries(counts)) {
+    t.all += v;
+    t.sampled = Math.max(t.sampled, n);
+    const kind = failOf(k);
+    if (!kind) continue;
+    t.failed += v;
+    t.variance += v * (n - 1);
+    const b = (t.by[kind[0]] ??= { label: kind[1], n: 0, codes: {} });
+    b.n += v;
+    b.codes[k] = (b.codes[k] ?? 0) + v;
+  }
+  t.rate = t.all && t.failed / t.all;
+  return t;
+}
+
+/** A slot a day: the 365 full days before today, then today so far from its hours. A day without status counts, or
+ * with none recorded, has no tally: missing, never zero. Today is the day of the last complete hour, so at midnight it's
+ * the day just ended, not one with nothing in it yet. */
+export function uptimeDays(d) {
+  const today = new Date(Date.parse(d.now.through) - 1).toISOString().slice(0, 10), start = Date.parse(today), byDate = new Map(d.days.map((x) => [x.date, x]));
+  const slots = [];
+  for (let i = 365; i >= 1; i--) {
+    const date = new Date(start - i * 864e5).toISOString().slice(0, 10), st = byDate.get(date)?.status;
+    slots.push({ date, today: false, parts: st ? [[st.counts, st.sampleInterval]] : null });
+  }
+  const hs = d.hours.filter((h) => h.t >= start && h.status);
+  slots.push({ date: today, today: true, parts: hs.length ? hs.map((h) => [h.status, h.sampleInterval]) : null });
+  return slots.map((s) => {
+    const t = s.parts && tally(s.parts);
+    return { ...s, t: t?.all ? t : null };
+  });
+}
+
 /** Every other breakdown the data holds: [field, title]. */
 export const BREAKDOWNS = [
   ['status', 'Status codes'], ['contentTypes', 'Content types'], ['browsers', 'Browser families'], ['os', 'Operating systems'],
