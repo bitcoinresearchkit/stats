@@ -43,9 +43,9 @@ names and the status of the tunnels that carry its requests.
 | Page address in Web Analytics | not published | The full address of a page someone viewed, which holds what they looked up. Web Analytics was deleted on 2026-11-17; its records could still be read right after, and Cloudflare doesn't document whether deleting drops them. | up to 6 months | `cumulativeLayoutShiftPath`, `firstInputDelayPath`, `interactionToNextPaintPath`, `largestContentfulPaintObjectPath`, `largestContentfulPaintPath`, `pageUrl`, `url`, `urlParams`, `urlPath` |
 | Request and session ids | not published | Tie a record to one request or one visitor. | up to 1 month | `apiGatewayMatchedSessionIdentifier`, `messageId`, `originatorRayName`, `rayName`, `sessionId`, `sessionIdHash` |
 | Minutes | not published | Hours at most: on a quiet minute, a breakdown can single out one visit. | up to 1 year | `datetimeFifteenMinutes`, `datetimeFiveMinutes`, `datetimeHalfOfHour`, `datetimeMinute` |
-| Everything else | not published | Not read: browser and system versions, security rules and their matches, performance timings, and fields of other Cloudflare features. | up to 1 year | 624 more, in `data/inventory.json` |
+| Everything else | not published | Not read: browser and system versions, security rules and their matches, performance timings, and fields of other Cloudflare features. | up to 1 year | 655 more, in `data/inventory.json` |
 
-Cloudflare offers this account 256 datasets. The table covers the 49 that record Bitview's visitors: bitview.space's own, and Web Analytics. The other 207 belong to Cloudflare's other products on the account. `pull.py` reads `firewallEventsAdaptive` (1 month), `httpRequests1dGroups` (1 year), `httpRequestsAdaptiveGroups` (1 month).
+Cloudflare offers this account 266 datasets. The table covers the 52 that record Bitview's visitors: bitview.space's own, and Web Analytics. The other 214 belong to Cloudflare's other products on the account. `pull.py` reads `firewallEventsAdaptive` (1 month), `httpRequests1dGroups` (1 year), `httpRequestsAdaptiveGroups` (1 month).
 <!-- end of inventory -->
 
 The full list, dataset by dataset and field by field, is in [`data/inventory.json`](data/inventory.json).
