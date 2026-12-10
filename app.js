@@ -317,8 +317,8 @@ function uptime(d) {
   if (worst) note([slots.indexOf(worst), slots.indexOf(worst)], `${failedShare(worst.t.rate, worst.t)} failed`);
   const months = Map.groupBy(slots.map((s, i) => ({ ...s, i })), (s) => s.date.slice(0, 7));
   const ticks = [1, 10, 20, 31].map((n) => `<span class="tick" style="grid-column:${n + 2}">${n}</span>`).join('') + '<span class="tick m">failed</span>';
-  // Oldest month on top, read like a calendar, so today's mark sits right above its readout. Each year is named on its first row.
-  const strips = [...months].map(([m, ss], k, all) => {
+  // Newest month on top, under the readout, so today is read first and the oldest trouble sits lowest. Each year is named on its first row.
+  const strips = [...months].reverse().map(([m, ss], k, all) => {
     const full = ss.filter((s) => !s.today && s.t), t = full.length && tally(full.flatMap((s) => s.parts));
     const cells = ss.map((s, j) => {
       const cls = [!s.t ? 'n' : isBad(s) ? 'b' : 'g', s.today && 't'].filter(Boolean).join(' ');
@@ -333,8 +333,8 @@ function uptime(d) {
   const html = `<div class="uphead"><h2>${glue(`${answeredShare(month.rate, month)} of requests answered in the last 30 days`)}</h2>`
     + `<p class="sub">${capital(failedOf(month))} requests failed in the 30 full days to ${day(last)}, counted from real traffic, not test checks.</p></div>`
     + `<figure class="upfig"><h3>${glue(`The past year: ${answeredShare(year.rate, year)} answered`)}</h3>`
-    + `<div class="days num">${ticks}${strips}<input type="range" min="0" max="${slots.length - 1}" value="${slots.length - 1}" aria-label="A day of the past year: left and right move a day, up and down a month"></div>`
     + `<p class="read num" id="upread"></p>`
+    + `<div class="days num">${ticks}${strips}<input type="range" min="0" max="${slots.length - 1}" value="${slots.length - 1}" aria-label="A day of the past year: left and right move a day, up and down a month"></div>`
     + `<p class="upkey"><span class="touch">Tap or drag across the marks to read a day.</span><span class="mouse">Hover the marks or use the arrow keys to read a day.</span></p>`
     + `<p class="upkey"><span class="g">A normal day</span><span class="t">Today</span><span>A bad day, over 1 in 1,000 failed:${[0.001, 0.01, 0.1].map((x) => `<i class="h" style="--h:${height(x)}">${+(x * 100).toFixed(1)}%</i>`).join('')}</span></p></figure>`
     + `<h3 class="upbad">${glue(badLine)}</h3>`
@@ -346,7 +346,10 @@ function uptime(d) {
  * a range input under the marks takes the keys (a day left and right, a month up and down) and names the day it's on.
  * Only the readout's words and the ring change; nothing moves. */
 function readDays(slots, through) {
-  const grid = $('uptime').querySelector('.days'), out = $('upread'), cells = [...grid.querySelectorAll('[data-i]')];
+  const grid = $('uptime').querySelector('.days'), out = $('upread');
+  // Indexed by day, not by place: the rows run newest first.
+  const cells = /** @type {HTMLElement[]} */ ([]);
+  for (const c of grid.querySelectorAll('[data-i]')) cells[Number(c.dataset.i)] = c;
   const input = /** @type {HTMLInputElement} */ (grid.querySelector('input'));
   const say = (s) => {
     // At midnight the day that just ended is still the last one, read to its end.
@@ -388,7 +391,7 @@ function readDays(slots, through) {
   input.addEventListener('keydown', (e) => {
     if (e.metaKey || e.altKey || e.ctrlKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     e.preventDefault();
-    const [y, m, dd] = slots[kept].date.split('-').map(Number), k = e.key === 'ArrowUp' ? -1 : 1;
+    const [y, m, dd] = slots[kept].date.split('-').map(Number), k = e.key === 'ArrowUp' ? 1 : -1;
     const date = new Date(Date.UTC(y, m - 1 + k, Math.min(dd, new Date(Date.UTC(y, m + k, 0)).getUTCDate()))).toISOString().slice(0, 10);
     const to = slots.findIndex((s) => s.date === date);
     if (to >= 0) pick(to);
