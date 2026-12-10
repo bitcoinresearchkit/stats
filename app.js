@@ -31,8 +31,15 @@ function country(/** @type {string} */ code) {
   if (code === 'XX') return 'Unknown';
   try { return regions.of(code) ?? code; } catch { return code; }
 }
-/** Cloudflare's camel-case values as words: "searchEngine" to "Search Engine", "MacOSX" to "Mac OSX", "iOS" kept. */
-const words = (k) => (k ? k.replace(/([a-z]{2})([A-Z])/g, '$1 $2').replace(/^[a-z](?![A-Z])/, (c) => c.toUpperCase()) : 'Not a verified bot');
+/** Cloudflare's short names that camel-case splitting can't turn into words. */
+const NAMES = {
+  json: 'JSON', html: 'HTML', js: 'JavaScript', css: 'CSS', csv: 'CSV', txt: 'Text', md: 'Markdown', xml: 'XML', svg: 'SVG',
+  png: 'PNG', jpeg: 'JPEG', webp: 'WebP', ico: 'Icon', woff2: 'Font', bin: 'Binary', webmanifest: 'Web app manifest',
+  problem: 'Error details', bic: 'Browser integrity check', firewallManaged: 'Managed rules', MacOSX: 'macOS',
+  GoogleBot: 'Googlebot', BingBot: 'Bingbot', AppleBot: 'Applebot', YandexBot: 'YandexBot', 'TLSv1.2': 'TLS 1.2', 'TLSv1.3': 'TLS 1.3',
+};
+/** Cloudflare's values as words: a name above, else camel case split, "searchEngine" to "Search Engine", "iOS" kept. */
+const words = (k) => (k ? NAMES[k] ?? k.replace(/([a-z]{2})([A-Z])/g, '$1 $2').replace(/^[a-z](?![A-Z])/, (c) => c.toUpperCase()) : 'Not a verified bot');
 /** The first `n` rows, then the rest as one "N more" row. */
 const head = (list, n) => (list.length > n + 1 ? [...list.slice(0, n), [`${list.length - n} more`, list.slice(n).reduce((a, [, v]) => a + v, 0)]] : list);
 
@@ -129,6 +136,10 @@ const unit = (/** @type {string} */ what) => `<p class="unit"><i></i><span>One s
 /** The key of the dashed line in a chart that crosses the change of count. */
 const change = (from) => `<p class="unit change"><i></i><span>At the dashed line, ${day(from)}, the count narrows from all of Bitview's sites, development ones included, to the public sites alone.</span></p>`;
 
+/** What one square of a band stands for: a round unit that keeps the biggest row to about 100 squares, so no row
+ * fills the screen and the small ones still differ. */
+const perSquare = (rows) => unitFor(Math.max(...rows.map(([, n]) => n)), 100);
+
 /** Ranked counts as bands of squares, one for every `unit`, rounded: [label, count, colour?] rows, shares of `total`. */
 const bands = (rows, unit, total) => `<ol class="bands num">${rows.map(([k, n, c]) => `<li style="${c ? `--c:${c}` : ''}"><p><span>${k}</span><b>${count(n)}</b><span>${share(n / total)}</span></p><div aria-hidden="true">${'<i></i>'.repeat(Math.max(1, Math.round(n / unit)))}</div></li>`).join('')}</ol>`;
 
@@ -223,21 +234,24 @@ function traffic(d, from) {
 
 /** What it's used for, who reads it and from where: the 30 days, all public sites, as bands. */
 function thirty(s) {
-  const USE = 100000, BOT = 10000, PLACE = 500000;
+  const uses = s.uses.map((x) => [x.use, x.n, KINDS[x.kind][1]]);
+  const bots = head(s.bots.list, 8).map(([k, v]) => [k, v, k.startsWith('AI') ? 'var(--ai)' : 'var(--page)']);
+  const where = head(s.countries, 7).map(([k, v]) => [/^\d+ more$/.test(k) ? k : country(k), v]);
+  const USE = perSquare(uses), BOT = perSquare(bots), PLACE = perSquare(where);
   const places = s.countries.reduce((a, [, v]) => a + v, 0), first = country(s.countries[0][0]);
   const use = s.uses[0].use.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
   return {
     uses: `<h2>${glue(`${Math.round((s.uses[0].n / s.routedAll) * 100)}% of all requests ${use}`)}</h2>`
-      + `<p class="sub">The ${count(s.routedAll)} requests of the 30 days to ${day(s.window.to)}, one square for every ${whole(USE)}, rounded; shares are of all of them.</p>`
+      + `<p class="sub">The ${count(s.routedAll)} requests of the 30 days to ${day(s.window.to)}, one square for every ${whole(USE)}, rounded, at least one; shares are of all of them.</p>`
       + `<ul class="key num">${Object.entries(KINDS).map(([k, [label, c]]) => `<li style="--c:${c}">${label}<b>${count(s.kinds[k])}</b><span>${share(s.kinds[k] / s.routedAll)}</span></li>`).join('')}</ul>`
-      + bands(s.uses.map((x) => [x.use, x.n, KINDS[x.kind][1]]), USE, s.routedAll),
+      + bands(uses, USE, s.routedAll),
     who: `<h2>${glue(`AI crawlers outread search engines ${(s.bots.ai[0][1] / s.bots.search).toFixed(1)} to 1`)}</h2>`
       + `<p class="sub">Requests from the bots Cloudflare verifies, by kind, over the same 30 days: ${share(s.bots.verified / s.bots.all)} of all requests, one square for every ${whole(BOT)}.</p>`
-      + bands(head(s.bots.list, 8).map(([k, v]) => [k, v, k.startsWith('AI') ? 'var(--ai)' : 'var(--page)']), BOT, s.bots.all)
+      + bands(bots, BOT, s.bots.all)
       + `<p class="note">AI agents also called Bitview's MCP server ${count(s.kinds.MCP)} times in those 30 days, ${share(s.kinds.MCP / s.routedAll)} of requests, counted by protocol rather than by Cloudflare's bot list.</p>`,
     where: `<h2>${glue(`${Math.round((s.countries[0][1] / places) * 100)}% from ${/^United|Netherlands/.test(first) ? 'the ' : ''}${first}`)}</h2>`
       + `<p class="sub">Requests by the country Cloudflare places the IP address in, ${s.countries.length} in all, the same 30 days, one square for every ${whole(PLACE)}.</p>`
-      + bands(head(s.countries, 7).map(([k, v]) => [/^\d+ more$/.test(k) ? k : country(k), v]), PLACE, places),
+      + bands(where, PLACE, places),
   };
 }
 
